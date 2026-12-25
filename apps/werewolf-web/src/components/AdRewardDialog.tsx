@@ -1,0 +1,129 @@
+import { useEffect, useRef, useState } from 'react'
+import { Check, Coins, Loader2, Play, Timer, X } from 'lucide-react'
+import { toast } from 'sonner'
+
+import * as api from '@/lib/api'
+import type { RewardConfig, Wallet } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+interface AdRewardDialogProps {
+  open: boolean
+  token: string | null
+  onClose: () => void
+  onWallet: (wallet: Wallet) => void
+  ensureToken: () => Promise<string>
+}
+
+type Stage = 'idle' | 'playing' | 'claiming' | 'done' | 'error'
+
+export function AdRewardDialog({ open, token, onClose, onWallet, ensureToken }: AdRewardDialogProps) {
+  const [cfg, setCfg] = useState<RewardConfig | null>(null)
+  const [remaining, setRemaining] = useState(0)
+  const [stage, setStage] = useState<Stage>('idle')
+  const [error, setError] = useState<string | null>(null)
+  const nonceRef = useRef('')
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  useEffect(() => {
+    if (!open) {
+      if (timerRef.current) clearInterval(timerRef.current)
+      timerRef.current = null
+      setStage('idle')
+      setRemaining(0)
+      setError(null)
+      return
+    }
+    setStage('idle')
+    setError(null)
+    void api.rewardConfig().then(setCfg).catch((err) => setError(api.describeApiError(err)))
+  }, [open])
+
+  useEffect(() => () => { if (timerRef.current) clearInterval(timerRef.current) }, [])
+
+  function start() {
+    if (!cfg) return
+    setStage('playing')
+    setRemaining(cfg.duration_seconds)
+    nonceRef.current = crypto.randomUUID()
+    if (timerRef.current) clearInterval(timerRef.current)
+    timerRef.current = setInterval(() => {
+      setRemaining((prev) => {
+        if (prev <= 1) {
+          if (timerRef.current) clearInterval(timerRef.current)
+          timerRef.current = null
+          void claim()
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+  }
+
+  async function claim() {
+    setStage('claiming')
+    try {
+      const auth = token ?? (await ensureToken())
+      const wallet = await api.claimMockSSV(auth, 'mock-rewarded-ad', nonceRef.current)
+      onWallet(wallet)
+      setStage('done')
+      toast.success('积分到账', { description: `+${cfg?.points ?? 0} · 当前 ${wallet.points}` })
+    } catch (err) {
+      setError(api.describeApiError(err))
+      setStage('error')
+    }
+  }
+
+  if (!open) return null
+  const steps = cfg?.sequence ?? ['播放广告', 'Mock SSV 回调', '积分到账']
+  const stepIndex = stage === 'idle' || stage === 'playing' ? 0 : stage === 'claiming' ? 1 : 2
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-4 backdrop-blur-sm">
+      <div className="paper-card w-full max-w-md rounded-2xl p-6">
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full border border-gold-deep/40 bg-gold/10 text-gold-deep"><Coins className="h-5 w-5" /></span>
+            <div>
+              <h2 className="font-display text-2xl tracking-wide">庄园小剧场</h2>
+              <p className="text-xs text-mutedink">看广告领积分 · Mock 播放器</p>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} className="text-mutedink hover:text-ink" aria-label="关闭"><X className="h-4 w-4" /></button>
+        </div>
+
+        <div className="mt-5 aspect-video overflow-hidden rounded-xl border border-gold/40 bg-gradient-to-br from-[#2a241d] via-[#4a3d2d] to-[#1d1a16] p-5 text-ivory">
+          <div className="flex h-full flex-col items-center justify-center text-center">
+            <div className="font-code text-[10px] tracking-[.3em] text-gold/80">MOCK REWARDED AD</div>
+            <div className="mt-2 font-display text-2xl tracking-[.16em]">月蚀庄园 · 特约</div>
+            <div className="mt-3 font-code text-4xl text-gold">{stage === 'playing' ? String(remaining).padStart(2, '0') : stage === 'done' ? '✓' : '—'}</div>
+            <p className="mt-2 text-xs text-ivory/65">{stage === 'playing' ? '请保持页面开启' : stage === 'done' ? `已领取 ${cfg?.points ?? 0} 积分` : '点击下方按钮播放'}</p>
+          </div>
+        </div>
+
+        <ol className="mt-4 grid grid-cols-3 gap-2">
+          {steps.map((step, i) => (
+            <li key={step} className={cn('rounded-lg border px-2 py-2 text-center text-[10px]', i <= stepIndex ? 'border-gold-deep/50 bg-gold/10 text-gold-deep' : 'border-gold/25 bg-ivory/50 text-mutedink')}>
+              <span className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full border border-current font-code text-[9px]">{i < stepIndex ? <Check className="h-3 w-3" /> : i + 1}</span>
+              {step}
+            </li>
+          ))}
+        </ol>
+
+        {error && <p className="mt-3 rounded border border-crimson/25 bg-crimson/5 px-2 py-1.5 text-[10px] text-crimson">{error}</p>}
+
+        <div className="mt-5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1 font-code text-[10px] text-mutedink"><Timer className="h-3 w-3" /> {cfg ? `${cfg.duration_seconds}s · +${cfg.points}` : '加载配置…'}</div>
+          <button
+            type="button"
+            disabled={!cfg || stage === 'playing' || stage === 'claiming' || stage === 'done'}
+            onClick={start}
+            className="inline-flex items-center gap-2 rounded-md border border-gold-deep/50 bg-gold-deep px-4 py-2 text-xs tracking-wide text-ivory hover:bg-gold-deep/90 disabled:opacity-50"
+          >
+            {stage === 'playing' || stage === 'claiming' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+            {stage === 'playing' ? '播放中…' : stage === 'claiming' ? 'SSV 校验中…' : stage === 'done' ? '已领取' : '播放广告'}
+          </button>
+        </div>
+        <p className="mt-3 text-center text-[9px] text-mutedink/70">倒计时、顺序与奖励均由后台配置下发；当前为 Mock SSV，不产生真实广告收益。</p>
+      </div>
+    </div>
+  )
+}
