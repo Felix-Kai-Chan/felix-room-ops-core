@@ -6,10 +6,11 @@ interface LandingProps {
   busy: boolean
   onCreate: (seats: number) => void
   onMatch: () => void
+  onDemo: () => void
   onSpectate: (roomId: string) => void
 }
 
-export function Landing({ busy, onCreate, onMatch, onSpectate }: LandingProps) {
+export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: LandingProps) {
   const [seats, setSeats] = useState(12)
   const [roomId, setRoomId] = useState('')
   return (
@@ -37,7 +38,7 @@ export function Landing({ busy, onCreate, onMatch, onSpectate }: LandingProps) {
           </h1>
           <p className="mt-5 max-w-xl text-sm leading-7 text-mutedink">
             一张牌桌，十二个座位。狼人在夜色里睁眼，神职在烛光下交换眼神。
-            这是专属于《狼人杀》的玩家桌——所有页面只服务 ruleset = werewolf。
+            这是专属于《狼人杀》的玩家桌——从入席到终局，只讲一个故事。
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <button type="button" disabled={busy} onClick={() => onCreate(seats)} className="inline-flex items-center gap-2 rounded-md border border-gold-deep/60 bg-gold-deep px-5 py-3 text-sm tracking-wide text-ivory shadow-[0_12px_24px_-14px_rgba(184,134,11,.8)] hover:bg-gold-deep/90 disabled:opacity-60">
@@ -46,9 +47,9 @@ export function Landing({ busy, onCreate, onMatch, onSpectate }: LandingProps) {
             <button type="button" disabled={busy} onClick={onMatch} className="inline-flex items-center gap-2 rounded-md border border-gold/60 bg-ivory/70 px-5 py-3 text-sm tracking-wide text-ink hover:bg-ivory disabled:opacity-60">
               <Dices className="h-4 w-4 text-gold-deep" /> 匹配队列
             </button>
-            <a href="?demo=1" className="inline-flex items-center gap-2 rounded-md border border-inkblue/35 bg-inkblue/5 px-4 py-3 text-sm text-inkblue hover:bg-inkblue/10">
-              <LogIn className="h-4 w-4" /> ?demo=1 自动建房
-            </a>
+            <button type="button" disabled={busy} onClick={onDemo} className="inline-flex items-center gap-2 rounded-md border border-inkblue/35 bg-inkblue/5 px-4 py-3 text-sm text-inkblue hover:bg-inkblue/10 disabled:opacity-50">
+              <LogIn className="h-4 w-4" /> 演示模式
+            </button>
           </div>
           <div className="mt-5 flex items-center gap-2 text-[11px] text-mutedink">
             <span>入座人数</span>
@@ -73,7 +74,7 @@ export function Landing({ busy, onCreate, onMatch, onSpectate }: LandingProps) {
               </button>
               <button type="button" onClick={onMatch} className="flex w-full items-center gap-3 rounded-xl border border-gold/35 bg-ivory/65 px-4 py-3 text-left hover:border-gold-deep/60">
                 <span className="flex h-9 w-9 items-center justify-center rounded-full border border-gold/40 text-gold-deep"><Dices className="h-4 w-4" /></span>
-                <span><span className="block font-display text-sm">加入匹配队列</span><span className="block text-[10px] text-mutedink">满员自动开局 · 只排 werewolf</span></span>
+                <span><span className="block font-display text-sm">加入匹配队列</span><span className="block text-[10px] text-mutedink">满员自动开局 · 专属牌桌</span></span>
               </button>
               <div className="rounded-xl border border-gold/35 bg-ivory/45 px-4 py-3">
                 <div className="flex items-center gap-2 text-xs text-mutedink"><Eye className="h-3.5 w-3.5 text-inkblue" /> 观战只读</div>

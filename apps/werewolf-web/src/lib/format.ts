@@ -1,4 +1,5 @@
 import type { RoomEvent, View } from './types'
+import { APP_CONFIG } from './config'
 
 export type BadgeVariant =
   | 'default'
@@ -21,23 +22,6 @@ export interface ViewerActionSpec {
   variant?: 'default' | 'destructive' | 'outline' | 'secondary'
 }
 
-export const RULESETS = [
-  {
-    id: 'killer3',
-    name: '杀手 3.0',
-    tagline: '杀手 · 警察 · 医生 · 狙击手',
-    detail: '夜间多角色行动，白天投票放逐；支持自刀、空针与狙击子弹。',
-    minSeats: 4,
-  },
-  {
-    id: 'werewolf',
-    name: '狼人杀 · 预女猎白',
-    tagline: '狼人 · 预言家 · 女巫 · 猎人 · 白痴',
-    detail: '经典 12 人板子，人数不足时按默认配额自动补齐村民。',
-    minSeats: 6,
-  },
-] as const
-
 const PHASE_LABELS: Record<string, string> = {
   night: '夜晚',
   announce: '公布',
@@ -51,24 +35,15 @@ const PHASE_LABELS: Record<string, string> = {
 }
 
 const ROLE_META: Record<string, { label: string; variant: BadgeVariant }> = {
-  killer: { label: '杀手', variant: 'destructive' },
   wolf: { label: '狼人', variant: 'destructive' },
-  police: { label: '警察', variant: 'info' },
   seer: { label: '预言家', variant: 'info' },
-  doctor: { label: '医生', variant: 'success' },
   witch: { label: '女巫', variant: 'success' },
-  sniper: { label: '狙击手', variant: 'violet' },
   hunter: { label: '猎人', variant: 'orange' },
   idiot: { label: '白痴', variant: 'warning' },
-  civilian: { label: '平民', variant: 'muted' },
-  villager: { label: '村民', variant: 'muted' },
+  villager: { label: '平民', variant: 'muted' },
 }
 
 const ACTION_LABELS: Record<string, string> = {
-  night_kill: '杀手击杀',
-  police_check: '警察查验',
-  doctor_heal: '医生救治',
-  sniper_shoot: '狙击开枪',
   vote: '投票',
   wolf_kill: '狼人袭击',
   seer_check: '预言家查验',
@@ -78,8 +53,6 @@ const ACTION_LABELS: Record<string, string> = {
 }
 
 const FACTION_LABELS: Record<string, string> = {
-  killer: '杀手阵营',
-  village: '好人阵营',
   wolf: '狼人阵营',
   good: '好人阵营',
 }
@@ -87,16 +60,11 @@ const FACTION_LABELS: Record<string, string> = {
 const CHANNEL_META: Record<string, { label: string; variant: BadgeVariant }> = {
   public: { label: 'PUBLIC', variant: 'muted' },
   mafia: { label: 'MAFIA', variant: 'destructive' },
-  police: { label: 'POLICE', variant: 'info' },
 }
 
 export function phaseLabel(phase: string | undefined | null): string {
   if (!phase) return '—'
   return PHASE_LABELS[phase] ?? phase
-}
-
-export function ruleSetLabel(id: string | undefined | null): string {
-  return RULESETS.find((r) => r.id === id)?.name ?? (id ?? '—')
 }
 
 export function roleMeta(role: string | undefined | null): { label: string; variant: BadgeVariant } {
@@ -198,35 +166,7 @@ export function availableActions(view: View | null): ViewerActionSpec[] {
   const role = view.viewer?.role
   const phase = view.phase
 
-  if (view.rule_set === 'killer3') {
-    if (!view.viewer?.alive) return []
-    if (phase === 'night') {
-      switch (role) {
-        case 'killer':
-          return [{ type: 'night_kill', label: '击杀', hint: '选择今晚的击杀目标（允许自刀）', targetMode: 'alive', variant: 'destructive' }]
-        case 'police':
-          return [{ type: 'police_check', label: '查验', hint: '查验一名其他玩家的阵营', targetMode: 'alive-other', variant: 'outline' }]
-        case 'doctor':
-          return [{ type: 'doctor_heal', label: '救治', hint: '选择今晚的救治目标', targetMode: 'alive', variant: 'outline' }]
-        case 'sniper':
-          return [{ type: 'sniper_shoot', label: '狙击', hint: '消耗子弹狙击一名其他玩家', targetMode: 'alive-other', variant: 'outline' }]
-      }
-    }
-    if (phase === 'vote' || phase === 'vote_pk') {
-      return [
-        {
-          type: 'vote',
-          label: phase === 'vote_pk' ? 'PK 投票' : '投票',
-          hint: phase === 'vote_pk' ? '只能在 PK 候选中投票' : '选择要放逐的玩家',
-          targetMode: phase === 'vote_pk' ? 'pk' : 'alive-other',
-          variant: 'secondary',
-        },
-      ]
-    }
-    return []
-  }
-
-  if (view.rule_set === 'werewolf') {
+  if (view.rule_set === APP_CONFIG.ruleset) {
     if (phase === 'hunter_shoot') {
       if (role === 'hunter' && view.private?.can_shoot === true) {
         return [

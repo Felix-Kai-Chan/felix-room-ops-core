@@ -51,7 +51,6 @@ export function AdRewardDialog({ open, token, onClose, onWallet, ensureToken }: 
         if (prev <= 1) {
           if (timerRef.current) clearInterval(timerRef.current)
           timerRef.current = null
-          void claim()
           return 0
         }
         return prev - 1
@@ -72,6 +71,12 @@ export function AdRewardDialog({ open, token, onClose, onWallet, ensureToken }: 
       setStage('error')
     }
   }
+
+  useEffect(() => {
+    if (open && stage === 'playing' && remaining === 0) void claim()
+    // claim is intentionally read through the latest render closure here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, stage, remaining])
 
   if (!open) return null
   const steps = cfg?.sequence ?? ['播放广告', 'Mock SSV 回调', '积分到账']

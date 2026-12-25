@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Arial Black", "Arial Narrow", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", ui-sans-serif, sans-serif;
+  --font-mono: "Courier New", "Courier", "SFMono-Regular", ui-monospace, monospace;
+  --color-parchment: #eae6df;
+  --color-parchment-deep: #ddd6ca;
+  --color-ivory: #faf8f5;
+  --color-gold: #b8ac9a;
+  --color-gold-deep: #a67c52;
+  --color-crimson: #9b2226;
+  --color-inkblue: #1d4e89;
+  --color-ink: #252220;
+  --color-mutedink: #6b6258;
+}
+
+@layer base {
+  * { box-sizing: border-box; }
+  html, body, #root { min-height: 100%; }
+  body {
+    margin: 0;
+    color: #252220;
+    font-family: var(--font-sans);
+    background:
+      radial-gradient(900px 500px at 12% -8%, rgba(255, 255, 250, .9), transparent 62%),
+      radial-gradient(700px 450px at 92% 8%, rgba(166, 124, 82, .16), transparent 66%),
+      linear-gradient(135deg, #eae6df 0%, #ddd6ca 60%, #e9e4db 100%);
+    background-attachment: fixed;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .4;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(70, 62, 50, .045) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg, rgba(70, 62, 50, .025) 0 1px, transparent 1px 7px);
+    mix-blend-mode: multiply;
+  }
+  ::selection { background: rgba(29, 78, 137, .18); }
+  button, input, select { font: inherit; }
+}
+
+@layer utilities {
+  .font-display { font-family: var(--font-display); font-weight: 900; letter-spacing: .04em; }
+  .font-code { font-family: var(--font-mono); }
+  .paper-card {
+    background: rgba(250, 248, 245, .94);
+    border: 1px solid #6b6258;
+    box-shadow: 4px 5px 0 rgba(37, 34, 32, .10), inset 0 1px 0 rgba(255, 255, 255, .85);
+  }
+  .gold-rule { background: repeating-linear-gradient(90deg, #6b6258 0 8px, transparent 8px 14px); height: 1px; }
+  .scroll-edge {
+    background:
+      linear-gradient(90deg, #9b2226 0 6px, transparent 6px),
+      repeating-linear-gradient(0deg, rgba(70, 62, 50, .04) 0 1px, transparent 1px 8px),
+      linear-gradient(180deg, #faf8f5, #f0ebe3);
+    border-left: 1px solid #6b6258;
+  }
+  .seal-stamp {
+    border: 3px double #9b2226;
+    color: #9b2226;
+    text-shadow: 0 1px 0 rgba(255,255,255,.6);
+    box-shadow: 0 0 0 1px rgba(155, 34, 38, .25) inset;
+    transform: rotate(-14deg);
+  }
+  .tarot-sheen {
+    background:
+      linear-gradient(145deg, rgba(255,255,255,.55), transparent 32%),
+      radial-gradient(120% 80% at 50% 100%, rgba(166,124,82,.12), transparent 60%);
+  }
+  .texture-grain {
+    background-image: radial-gradient(rgba(70, 62, 50, .10) .6px, transparent .7px);
+    background-size: 7px 7px;
+  }
+  .case-tab {
+    clip-path: polygon(0 0, 100% 0, 100% 72%, 88% 100%, 0 100%);
+  }
+}

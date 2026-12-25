@@ -1,6 +1,7 @@
 import type { View } from './types'
+import { APP_CONFIG } from './config'
 
-export const WEREWOLF_RULESET = 'werewolf'
+export const WEREWOLF_RULESET = APP_CONFIG.ruleset
 export const WEREWOLF_NAME = '狼人杀 · 预女猎白'
 
 export type Faction = 'wolf' | 'good' | 'special' | 'unknown'

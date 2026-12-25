@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import * as api from '@/lib/api'
+import { APP_CONFIG } from '@/lib/config'
 import type { ConnState, Identity, RoomEvent, SessionMeta, View, WsFrame } from '@/lib/types'
 
 const STORAGE_KEY = 'felix-werewolf.session.v1'
@@ -25,11 +26,11 @@ function loadPersisted(): SessionMeta | null {
     ) {
       return null
     }
-    if (parsed.ruleSet !== 'werewolf') return null
+    if (parsed.ruleSet !== APP_CONFIG.ruleset) return null
     const activeSeat = Math.min(Math.max(0, Number(parsed.activeSeat) || 0), parsed.identities.length - 1)
     return {
       roomId: parsed.roomId,
-      ruleSet: typeof parsed.ruleSet === 'string' ? parsed.ruleSet : 'werewolf',
+      ruleSet: typeof parsed.ruleSet === 'string' ? parsed.ruleSet : APP_CONFIG.ruleset,
       identities: parsed.identities.map((i, idx) => ({
         seat: typeof i.seat === 'number' ? i.seat : idx,
         playerId: i.playerId,
@@ -355,7 +356,7 @@ export function useRoomSession() {
     try {
       const nextMeta: SessionMeta = {
         roomId,
-        ruleSet: 'werewolf',
+        ruleSet: APP_CONFIG.ruleset,
         identities: [{ seat: 0, playerId: guest.player_id, token: guest.token }],
         activeSeat: 0,
       }
@@ -505,15 +506,16 @@ export function useRoomSession() {
     mountedRef.current = true
     const saved = loadPersisted()
     if (!saved) {
-      const demo = new URLSearchParams(window.location.search).get('demo')
-      if (demo === '1' || demo === 'room') {
+      const params = new URLSearchParams(window.location.search)
+      const demo = params.get(APP_CONFIG.demoFlag)
+      if (demo === APP_CONFIG.demoValue) {
         if (demoStartedRef.current) {
           setBooting(false)
           return
         }
         demoStartedRef.current = true
-        const seats = Math.max(2, Math.min(12, Number(new URLSearchParams(window.location.search).get('seats')) || 12))
-        void createRoom({ ruleSet: 'werewolf', seats: Math.max(6, seats) })
+        const seats = Math.max(2, Math.min(12, Number(params.get(APP_CONFIG.seatsFlag)) || APP_CONFIG.defaultSeats))
+        void createRoom({ ruleSet: APP_CONFIG.ruleset, seats: Math.max(6, seats) })
           .catch(() => undefined)
           .finally(() => {
             if (mountedRef.current) setBooting(false)

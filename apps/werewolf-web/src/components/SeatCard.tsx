@@ -1,4 +1,5 @@
 import { Moon, Skull } from 'lucide-react'
+import { RolePortrait } from './RolePortrait'
 import type { PlayerView } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { roleMeta } from '@/lib/werewolf'
@@ -40,18 +41,14 @@ export function SeatCard({ player, self, role, selected, targetable, onSelect }:
         </div>
 
         <div
-          className="relative mt-2 flex flex-1 items-center justify-center rounded-[8px] border border-dashed border-gold/45"
+          className="relative mt-2 flex-1 overflow-hidden rounded-[8px] border border-dashed border-gold/45"
           style={{ background: `radial-gradient(circle at 50% 30%, ${meta.accent}18, transparent 70%)` }}
         >
-          <div className="absolute inset-x-3 bottom-2 h-10 rounded-full bg-gold/10 blur-xl" />
-          <span
-            className="font-display text-5xl leading-none opacity-85"
-            style={{ color: meta.accent }}
-            aria-hidden
-          >
-            {meta.glyph}
+          <RolePortrait role={known ? role : undefined} className={cn(!known && 'opacity-80 saturate-[.7]')} />
+          <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-ivory/75 to-transparent" />
+          <span className="absolute bottom-1.5 right-2 rounded-sm border border-gold/45 bg-ivory/80 px-1.5 py-0.5 font-code text-[8px] tracking-[.14em] text-mutedink">
+            角色 · {known ? meta.label : '未公开'}
           </span>
-          <span className="absolute bottom-1 right-1 font-code text-[8px] tracking-[.16em] text-mutedink/60">ILLUSTRATION</span>
         </div>
 
         <div className="mt-2 text-center">

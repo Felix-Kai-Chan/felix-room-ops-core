@@ -27,6 +27,7 @@ import { SpectateScreen } from '@/components/SpectateScreen'
 import { useCommentary } from '@/hooks/use-commentary'
 import { useRoomSession } from '@/hooks/use-room-session'
 import * as api from '@/lib/api'
+import { APP_CONFIG } from '@/lib/config'
 import type { Guest, Wallet } from '@/lib/types'
 import type { ViewerActionSpec } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -39,6 +40,7 @@ export default function App() {
   const [adOpen, setAdOpen] = useState(false)
   const [spectateRoom, setSpectateRoom] = useState<string | null>(null)
   const [wallet, setWallet] = useState<Wallet | null>(null)
+  const [adToken, setAdToken] = useState<string | null>(null)
   const [simulating, setSimulating] = useState(false)
 
   const activeToken = session.activeIdentity?.token ?? null
@@ -89,7 +91,9 @@ export default function App() {
 
   async function ensureAdToken(): Promise<string> {
     if (activeToken) return activeToken
+    if (adToken) return adToken
     const guest = await api.issueGuest()
+    setAdToken(guest.token)
     const w = await api.getWallet(guest.token)
     setWallet(w)
     return guest.token
@@ -110,12 +114,23 @@ export default function App() {
     )
   }
 
-  if (!session.meta || !session.view) {
+  if (!session.meta) {
     return (
       <>
-        <Landing busy={session.creating} onCreate={(seats) => void session.createRoom({ ruleSet: 'werewolf', seats })} onMatch={() => setMatchOpen(true)} onSpectate={setSpectateRoom} />
+        <Landing busy={session.creating} onCreate={(seats) => void session.createRoom({ ruleSet: APP_CONFIG.ruleset, seats })} onDemo={() => void session.createRoom({ ruleSet: APP_CONFIG.ruleset, seats: APP_CONFIG.defaultSeats })} onMatch={() => setMatchOpen(true)} onSpectate={setSpectateRoom} />
         <MatchmakingDialog open={matchOpen} onClose={() => setMatchOpen(false)} onMatched={(g, roomId) => void onMatched(g, roomId)} />
       </>
+    )
+  }
+
+  if (!session.view) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="paper-card rounded-xl px-8 py-6 text-center">
+          <Moon className="mx-auto h-8 w-8 animate-pulse text-gold-deep" />
+          <p className="mt-3 font-display text-lg tracking-wide">正在铺开牌桌…</p>
+        </div>
+      </div>
     )
   }
 
@@ -158,7 +173,7 @@ export default function App() {
         <div className="flex items-center gap-2">
           <Crown className="h-3.5 w-3.5 text-gold-deep" />
           <span className="font-display text-sm tracking-wide">预女猎白 · 12 人经典板</span>
-          <span className="rounded-full border border-gold/35 px-2 py-0.5 font-code">RULESET {view.rule_set}</span>
+          <span className="rounded-full border border-gold/35 px-2 py-0.5 font-code">专属牌桌</span>
         </div>
         <div className="flex items-center gap-1">
           <Users className="h-3 w-3" />

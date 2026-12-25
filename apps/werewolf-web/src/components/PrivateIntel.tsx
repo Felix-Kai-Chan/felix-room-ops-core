@@ -6,6 +6,9 @@ import { roleMeta } from '@/lib/werewolf'
 function privateEntries(view: View): { label: string; value: string }[] {
   const p = view.private ?? {}
   const out: { label: string; value: string }[] = []
+  if (Array.isArray(p.teammates) && p.teammates.length > 0) {
+    out.push({ label: '狼队友', value: p.teammates.map((id) => seatTag(view.players, String(id))).join(' / ') })
+  }
   if (typeof p.wolf_target === 'string' && p.wolf_target) out.push({ label: '今夜狼刀', value: seatTag(view.players, p.wolf_target) })
   if (typeof p.antidote_left === 'boolean') out.push({ label: '解药', value: p.antidote_left ? '尚余一瓶' : '已用尽' })
   if (typeof p.poison_left === 'boolean') out.push({ label: '毒药', value: p.poison_left ? '尚余一瓶' : '已用尽' })

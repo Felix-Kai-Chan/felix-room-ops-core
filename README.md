@@ -4,6 +4,18 @@
 
 
 
+## 玩家端总入口与杀手 3.0
+
+```bash
+./scripts/demo.sh portal     # 卡通总入口 + 两个客户端 + 后端
+./scripts/demo.sh werewolf   # 直接进狼人杀演示房
+./scripts/demo.sh killer3    # 直接进杀手 3.0 演示房
+```
+
+- `apps/game-portal`：卡通风格总入口，选择狼人杀或杀手 3.0
+- `apps/werewolf-web`：狼人杀 · 网易羊皮纸暖亮风
+- `apps/killer3-web`：杀手 3.0 · 复古警匪档案风
+
 ## 狼人杀专属玩家端 `apps/werewolf-web`
 
 暖米白羊皮纸 + 鎏金古典风的独立玩家客户端，仅服务 `ruleset=werewolf`：
@@ -14,7 +26,7 @@ npm install
 npm run dev            # http://127.0.0.1:5181
 ```
 
-- 自动登录/建房：`http://127.0.0.1:5181/?demo=1`
+- 自动登录/建房：Landing 页「演示模式」按钮（URL 参数可由 `.env` 配置）
 - 匹配队列、观战只读、WS `afterSeq` 断线补发
 - AI 实时解说「说书人手札」
 - Mock「看广告领积分」播放器，时长/顺序/奖励由后台配置

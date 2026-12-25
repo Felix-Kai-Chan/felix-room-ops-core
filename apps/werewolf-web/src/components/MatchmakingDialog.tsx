@@ -3,6 +3,7 @@ import { Dices, Loader2, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import * as api from '@/lib/api'
+import { APP_CONFIG } from '@/lib/config'
 import type { Guest, MatchResponse } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -19,6 +20,12 @@ export function MatchmakingDialog({ open, onClose, onMatched }: MatchmakingDialo
   const [busy, setBusy] = useState(false)
   const [fillDemo, setFillDemo] = useState(true)
   const matchedRef = useRef(false)
+  const botTokensRef = useRef<string[]>([])
+  const matchedCbRef = useRef(onMatched)
+  const closeCbRef = useRef(onClose)
+
+  useEffect(() => { matchedCbRef.current = onMatched }, [onMatched])
+  useEffect(() => { closeCbRef.current = onClose }, [onClose])
 
   useEffect(() => {
     if (!open) {
@@ -26,6 +33,7 @@ export function MatchmakingDialog({ open, onClose, onMatched }: MatchmakingDialo
       setGuest(null)
       setState(null)
       setBusy(false)
+      botTokensRef.current = []
       return
     }
     setState({ status: 'idle' })
@@ -42,8 +50,8 @@ export function MatchmakingDialog({ open, onClose, onMatched }: MatchmakingDialo
         if (next.status === 'matched' && next.room_id && !matchedRef.current) {
           matchedRef.current = true
           toast.success('匹配成功', { description: `进入房间 ${next.room_id}` })
-          onMatched(guest, next.room_id)
-          onClose()
+          matchedCbRef.current(guest, next.room_id)
+          closeCbRef.current()
         }
         if (next.status === 'idle') {
           setState({ status: 'idle' })
@@ -57,7 +65,12 @@ export function MatchmakingDialog({ open, onClose, onMatched }: MatchmakingDialo
       cancelled = true
       clearInterval(id)
     }
-  }, [open, guest, state, onMatched, onClose])
+  }, [open, guest, state?.status])
+
+  useEffect(() => () => {
+    // Avoid leaving demo bots in the queue if the dialog unmounts mid-flight.
+    void Promise.all(botTokensRef.current.map((token) => api.leaveMatchmaking(token).catch(() => undefined)))
+  }, [])
 
   async function start() {
     setBusy(true)
@@ -67,15 +80,16 @@ export function MatchmakingDialog({ open, onClose, onMatched }: MatchmakingDialo
       if (fillDemo) {
         for (let i = 1; i < seats; i++) {
           const bot = await api.issueGuest()
-          await api.joinMatchmaking(bot.token, { rule_set: 'werewolf', seats })
+          botTokensRef.current.push(bot.token)
+          await api.joinMatchmaking(bot.token, { rule_set: APP_CONFIG.ruleset, seats })
         }
       }
-      const res = await api.joinMatchmaking(me.token, { rule_set: 'werewolf', seats })
+      const res = await api.joinMatchmaking(me.token, { rule_set: APP_CONFIG.ruleset, seats })
       setState(res)
       if (res.status === 'matched' && res.room_id && !matchedRef.current) {
         matchedRef.current = true
-        onMatched(me, res.room_id)
-        onClose()
+        matchedCbRef.current(me, res.room_id)
+        closeCbRef.current()
       }
     } catch (err) {
       toast.error('加入匹配失败', { description: api.describeApiError(err) })
@@ -88,6 +102,8 @@ export function MatchmakingDialog({ open, onClose, onMatched }: MatchmakingDialo
     if (guest && state?.status === 'queued') {
       await api.leaveMatchmaking(guest.token).catch(() => undefined)
     }
+    await Promise.all(botTokensRef.current.map((token) => api.leaveMatchmaking(token).catch(() => undefined)))
+    botTokensRef.current = []
     onClose()
   }
 
@@ -102,7 +118,7 @@ export function MatchmakingDialog({ open, onClose, onMatched }: MatchmakingDialo
           <span className="flex h-11 w-11 items-center justify-center rounded-full border border-gold-deep/40 bg-gold/10 text-gold-deep"><Dices className="h-5 w-5" /></span>
           <div>
             <h2 className="font-display text-2xl tracking-wide">庄园候客厅</h2>
-            <p className="text-xs text-mutedink">匹配队列 · 固定 ruleset = werewolf</p>
+            <p className="text-xs text-mutedink">匹配队列 · 仅限狼人杀牌桌</p>
           </div>
         </div>
 

@@ -1,0 +1,94 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+import * as api from '@/lib/api'
+import type { AgentRun } from '@/lib/types'
+
+export interface CommentaryEntry {
+  id: string
+  seq: number
+  text: string
+  reason?: string
+  at: string
+  confidence?: number
+}
+
+function toEntry(run: AgentRun): CommentaryEntry | null {
+  const text = run.draft?.summary?.trim()
+  if (!text) return null
+  return {
+    id: run.id,
+    seq: run.room_version?.latest_seq ?? 0,
+    text,
+    reason: run.draft?.reason,
+    at: run.created_at,
+    confidence: run.draft?.confidence,
+  }
+}
+
+export function useCommentary(token: string | null, roomId: string | null, cursorSeq: number) {
+  const [entries, setEntries] = useState<CommentaryEntry[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const seenRef = useRef(new Set<string>())
+  const lastRunRef = useRef(0)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const append = useCallback((runs: AgentRun[]) => {
+    setEntries((prev) => {
+      const merged = [...prev]
+      for (const run of runs) {
+        if (seenRef.current.has(run.id)) continue
+        const entry = toEntry(run)
+        if (!entry) continue
+        seenRef.current.add(run.id)
+        merged.push(entry)
+      }
+      return merged.sort((a, b) => (a.seq === b.seq ? a.at.localeCompare(b.at) : a.seq - b.seq)).slice(-40)
+    })
+  }, [])
+
+  const loadHistory = useCallback(async () => {
+    if (!token || !roomId) return
+    try {
+      const runs = await api.listAgentRuns(token, roomId, 20)
+      append(runs.filter((r) => r.scenario === 'commentary'))
+    } catch {
+      // Commentary is optional decoration; room play must keep working.
+    }
+  }, [append, token, roomId])
+
+  const refresh = useCallback(async () => {
+    if (!token || !roomId || loading) return
+    setLoading(true)
+    setError(null)
+    try {
+      const run = await api.createAgentRun(token, roomId, { scenario: 'commentary' })
+      lastRunRef.current = Date.now()
+      append([run])
+    } catch (err) {
+      setError(api.describeApiError(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [append, loading, token, roomId])
+
+  useEffect(() => {
+    setEntries([])
+    seenRef.current = new Set()
+    void loadHistory()
+  }, [loadHistory])
+
+  useEffect(() => {
+    if (!token || !roomId) return
+    if (timerRef.current) clearTimeout(timerRef.current)
+    const delay = Math.max(1500, 8000 - (Date.now() - lastRunRef.current))
+    timerRef.current = setTimeout(() => {
+      if (Date.now() - lastRunRef.current >= 8000) void refresh()
+    }, delay)
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current)
+    }
+  }, [cursorSeq, refresh, token, roomId])
+
+  return { entries, loading, error, refresh, reload: loadHistory }
+}

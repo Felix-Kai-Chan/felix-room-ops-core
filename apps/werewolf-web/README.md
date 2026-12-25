@@ -10,11 +10,15 @@ npm run dev            # http://127.0.0.1:5181
 
 默认代理 `http://127.0.0.1:10000`，可用 `VITE_API_PROXY` 覆盖。
 
+网络 ruleset、默认人数和演示参数集中在 `src/lib/config.ts`，可通过 `.env` 覆盖；
+组件里不再散落 `werewolf` / `?demo=1` 字符串。
+
 ## 演示入口
 
-- `http://127.0.0.1:5181/?demo=1`：自动游客登录 + 建 12 人狼人杀房
-- `?demo=1&seats=9`：自动建 9 人房
+- Landing 的「演示模式」按钮：自动游客登录 + 建 12 人房
+- 可选 URL 参数（默认 `demo=1`，可通过 `.env` 的 `VITE_DEMO_FLAG` / `VITE_DEMO_VALUE` 调整）
 - Landing 页可进入匹配队列；演示模式会自动补齐其余席位
+- 角色卡片使用本地 SVG 卡通立绘（`public/roles/`），右下角标注角色
 - 顶部可打开“看广告领积分”Mock 播放器
 - “模拟断线”按钮 2.5 秒后自动重连，验证 afterSeq 补发
 

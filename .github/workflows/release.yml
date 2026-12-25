@@ -51,3 +51,23 @@ jobs:
             ${{ env.IMAGE }}-werewolf-web:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./apps/killer3-web
+          file: ./apps/killer3-web/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE }}-killer3-web:${{ github.ref_name }}
+            ${{ env.IMAGE }}-killer3-web:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./apps/game-portal
+          file: ./apps/game-portal/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE }}-game-portal:${{ github.ref_name }}
+            ${{ env.IMAGE }}-game-portal:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

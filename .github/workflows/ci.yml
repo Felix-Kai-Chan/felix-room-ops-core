@@ -89,6 +89,50 @@ jobs:
         run: npm ci
       - name: typecheck
         run: npm run typecheck
+      - name: unit tests
+        run: npm test
+      - name: build
+        run: npm run build
+
+  killer3-web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/killer3-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/killer3-web/package-lock.json
+      - name: install
+        run: npm ci
+      - name: typecheck
+        run: npm run typecheck
+      - name: unit tests
+        run: npm test
+      - name: build
+        run: npm run build
+
+  game-portal:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/game-portal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/game-portal/package-lock.json
+      - name: install
+        run: npm ci
+      - name: typecheck
+        run: npm run typecheck
+      - name: unit tests
+        run: npm test
       - name: build
         run: npm run build
 
@@ -116,6 +160,20 @@ jobs:
         with:
           context: ./apps/werewolf-web
           file: ./apps/werewolf-web/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./apps/killer3-web
+          file: ./apps/killer3-web/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./apps/game-portal
+          file: ./apps/game-portal/Dockerfile
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
