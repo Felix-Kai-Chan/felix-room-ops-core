@@ -1,0 +1,133 @@
+# felix-room-ops-core
+
+棋牌/休闲游戏平台 + AI Agent 旁路层的单仓库项目。
+
+- 游戏岗叙事：通用房间服框架（单写者 + FSM + 可插拔 RuleSet + 视角隔离）
+- Agent 岗叙事：AI 托管玩家 / 复盘教练 / Ops Agent（工具调用、护栏、审批、审计）
+
+## 当前进度
+
+**M0 已完成**：骨架 + 核心模型 + RuleSet 接口 + 两套规则集（Killer 3.0 / 狼人杀预女猎白）
+的纯逻辑实现与单测（无 IO、确定性可回放）。
+
+**M1 已完成**：单写者房间 actor（有界 Inbox + 定时器 + panic 隔离）、事件流
+（seq / checkpoint / 补发 / 重建）、发牌器接入保底与身份偏好权重，单进程驱动完整对局。
+
+```
+internal/
+├── engine/                 游戏无关的权威状态模型与 RuleSet 契约
+│   ├── types.go            State / Player / Faction / Role / Phase / Channel（+ State.Deal）
+│   ├── action.go           Action（所有玩家/AI 动作的统一请求类型）
+│   ├── errors.go           哨兵错误（ErrWrongPhase / ErrForbidden / ErrInvalidTarget ...）
+│   ├── view.go             View / PlayerView（视角投影结果）
+│   ├── ruleset.go          RuleSet 接口 + GameConfig（Settings + Options + Hints）
+│   ├── vote.go             共享投票统计 TallyChoices（多数生效 / 平票识别）
+│   ├── deal.go             共享发牌器 DealRoles + DealSummary + Pity 连败计数助手
+│   └── snapshot.go         可选 Snapshotter 接口（checkpoint 快照契约）
+├── room/                   单写者房间 actor 与事件流
+│   ├── types.go            Options / Event / History / Status / 哨兵错误
+│   ├── room.go             单 goroutine 拥有 State：数据/控制面分离、定时器、panic 隔离
+│   └── log.go              追加式事件日志：seq、checkpoint、补发、RestoreFromHistory
+└── ruleset/
+    ├── killer3/            杀手 3.0
+    │   ├── killer3.go      角色/阵营/阶段/动作常量、Preset9/12/16
+    │   ├── newgame.go      配置/Hints 校验、确定性发牌、开局即判胜拒绝
+    │   ├── apply.go        动作校验与记录（允许自刀/自针/狙击子弹限制）
+    │   ├── advance.go      夜间优先级结算、投票/PK 结算、遗言路由、回合重置
+    │   ├── winner.go       parity / kill_all_police / exterminate
+    │   ├── project.go      视角投影（角色可见性 + 私有情报）
+    │   └── snapshot.go     Snapshot / Restore
+    └── werewolf/           狼人杀·预女猎白（跳过警长竞选）
+        ├── werewolf.go     常量 + Preset12
+        ├── newgame.go      配置/Hints 校验与发牌
+        ├── apply.go        夜间动作/女巫双药/猎人开枪/投票校验
+        ├── advance.go      夜间结算、猎人/遗言/PK 条件阶段
+        ├── winner.go       屠边胜负（屠神 / 屠民 / 狼全灭）
+        ├── project.go      视角投影（含女巫刀口暴露、白痴翻牌公开）
+        └── snapshot.go     Snapshot / Restore
+```
+
+## 运行
+
+```bash
+go vet ./...
+go test ./... -race -count=1
+```
+
+## RuleSet 契约
+
+```go
+type RuleSet interface {
+    Name() string
+    NewGame(cfg GameConfig) (*State, error)
+    Advance(s *State) Phase
+    Apply(s *State, act Action) error
+    CheckWinner(s *State) (Faction, bool)
+    Project(s *State, viewerID string) View
+}
+```
+
+约定：纯逻辑、确定性（随机只来自 `GameConfig.Seed`）、可回放；
+`Apply` 校验失败不改状态；`Project` 返回的 map/slice 都是副本，是唯一的可见性决策点。
+
+## Killer 3.0 规则摘要
+
+- 角色：Killer / Police / Doctor / Sniper / Civilian；`doctors`、`snipers` 取 0/1，平民为余数
+- 预设：`Preset9()` 3/3/1/1+1平民，`Preset12()` 3/3/1/1+4平民，`Preset16()` 4/4/1/1+6平民
+- 阶段：`night → announce → [last_words] → speech → vote → [vote_pk] → [last_words] → check_winner → (night | finished)`
+- 夜间（并发，当晚被杀者已提交的动作仍生效）：
+  - 杀手多数目标出刀（可自刀/刀队友），平票或空刀无人死
+  - 警察多数目标共享查验（结果全员可见，只返回 杀手/非杀手）
+  - 医生可自针/空针：**一针无刀 → 空针 +1，满 2 针死**；**刀+针 → 救活、不计空针**；
+    `clear_shot_on_save=true` 时额外清空该玩家已有空针
+  - 狙击开枪：穿透医生保护、直接致死；`sniper_bullets` 默认 2，`-1` 为每晚可狙
+  - 叠加：刀+针+狙 → 狙杀必死；刀+针 → 救活
+- 白天：最高票出局，被投出者有遗言；首夜死亡者有遗言，续夜死亡无遗言
+- 平票：`tie_mode=no_elimination`（默认平安日）或 `pk`（候选人重投，二次平票仍平安日）
+- 胜负 `win_mode`：`parity` 存活杀手 ≥ 存活好人（默认）/ `kill_all_police` 警察全灭 / `exterminate` 好人全灭
+- 配置：`Settings{killers,polices,doctors,snipers,sniper_bullets}`，`Options{win_mode,tie_mode,clear_shot_on_save}`
+
+## 狼人杀（预女猎白）规则摘要
+
+- 角色：Wolf / Seer / Witch / Hunter / Idiot / Villager；`Preset12()` = 4 狼 + 预女猎白 + 4 民
+- 阶段：`night → announce → [hunter_shoot] → [last_words] → speech → vote → [vote_pk | hunter_shoot | last_words] → check_winner → (night | finished)`
+  （警长竞选 `Election` 预留，后续接入不改接口）
+- 夜间：狼多数目标击杀（可自刀/空刀，平票无人死）；预言家查验累积；女巫解药/毒药各 1、同夜互斥、
+  首夜可自救后续不可，解药必须匹配当前狼刀目标；被毒者标记 `Poisoned`，猎人被毒不能开枪
+- 白天：首夜死者有遗言、被投出者有遗言、续夜死者无遗言；平票默认 `pk`（可切 `no_elimination`）
+  - 白痴首次被投出翻牌免死并永久失去投票权，再被投出/夜间被杀/被毒均死亡
+  - 猎人被投出/被刀（非毒）进入 `hunter_shoot`，可开枪或放弃；开枪后重判胜负
+- 胜负：狼全灭 → 好人胜；神职全灭 OR 平民全灭 → 狼胜（屠边，某边不存在的板子不触发该边）
+- 配置：`Settings{wolves,seers,witches,hunters,idiots,villagers}`，`Options{tie_mode}`
+
+## M1 房间 actor 与事件流
+
+- **单写者**：`room.New(rs, cfg, opts)` 生成并持有唯一 `engine.State`，之后只有房间 goroutine
+  读写它；外部只能通过 `Submit` / `Advance` / `View` / `EventsSince` / `History` / `Status`
+  拿到副本。`Close()` 幂等，取消后排队调用方收到 `room.ErrClosed`。
+- **有界 Inbox 与控制面分离**：玩家动作走容量 `Options.InboxSize`（默认 64）的数据面频道，
+  满了 `Submit` 立即返回 `room.ErrInboxFull`（不阻塞）；`Advance`/查询/历史走独立控制面
+  频道并优先被 select；每阶段重置 `Options.PhaseDuration` 定时器自动推进（0 = 仅手动）。
+- **panic 隔离**：每个命令在 `recover()` 边界内执行，规则集 panic 转为 `room.ErrPanic`
+  返回给调用方，房间 goroutine 继续存活服务后续命令。
+- **事件流**：权威变更追加为不可变 `Event`，`Seq` 从 1 连续递增：
+  `game_started` / `action_applied` / `phase_advanced`（含 `from`、回合、`finished`、`winner`）。
+  `EventsSince(afterSeq)` 按游标增量补发；`History` 返回一致性的日志 + checkpoint 副本。
+- **checkpoint 与重建**：规则集可选实现 `engine.Snapshotter`（`Snapshot`/`Restore`，两套规则集均已实现）；
+  房间在 seq 1 及每 `CheckpointEvery`（默认 16，负数关闭周期快照）事件处保存状态快照。
+  `room.RestoreFromHistory(rs, h)` = 最新 checkpoint 快照 + 其后事件确定性重放，可校验分歧。
+
+## 发牌器：保底与身份偏好
+
+- `GameConfig.Hints[playerID] = engine.PlayerHint{Preference, PityRole}`，未知玩家/非法值
+  返回 `engine.ErrInvalidConfig`。共享实现：`engine.DealRoles`（两个规则集都走这里）。
+- **偏好（付费）**：`Preference` 只把该阵营角色的抽取权重提高到 1.5x，配额始终精确，
+  永不保证拿到偏好阵营。
+- **保底（5 连平民）**：`NextPityStreak` / `PityTokenReady` 维护连续平民计数（非平民或兑换后清零，
+  `PityThreshold = 5`）。兑换时通过 `PityRole` 指定具体身份：按座位顺序优先满足，消耗该角色
+  配额；配额已被抢空则进入 `Deal.PityFallback`（保留保底令牌、正常参与发牌），成功者进入
+  `Deal.PityGranted`，结果记录在 `State.Deal` 且随快照持久化。
+
+## 下一步
+
+M2（按既定里程碑计划继续）。
