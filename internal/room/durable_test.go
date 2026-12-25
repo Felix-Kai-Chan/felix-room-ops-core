@@ -26,13 +26,13 @@ func newMemDurability() *memDurability {
 }
 
 func (d *memDurability) Commit(_ context.Context, roomID string, c Commit) error {
+	if c.Record.RoomID != roomID {
+		return errors.New("commit record room id mismatch")
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	next := uint64(len(d.events)) + 1
 	for _, ev := range c.Events {
-		if ev.RoomID != roomID {
-			return errors.New("event room id mismatch")
-		}
 		if ev.Seq != next {
 			return errors.New("non-contiguous seq")
 		}
@@ -243,17 +243,21 @@ func TestRoom_ResumePreservesPersistedDeadline(t *testing.T) {
 		got, err := resumed.Status(ctx)
 		return err == nil && got.Round >= 2
 	})
+}
 
-	// A deadline already in the past fires immediately on resume.
-	pastRec := rec
-	pastRec.Deadline = time.Now().Add(-10 * time.Millisecond)
-	recPast := store.rec()
-	if recPast.Phase != killer3.PhaseNight {
-		// use the initial record captured before Close
-		recPast = rec
+func TestRoom_ResumePastDeadlineFiresImmediately(t *testing.T) {
+	cfg := engine.GameConfig{RoomID: "room-d4", Players: testIDs(4), Seed: 2, Settings: killerBoard(1, 0)}
+	store := newMemDurability()
+	r, err := New(killer3.New(), cfg, Options{Durability: store, PhaseDuration: 150 * time.Millisecond, CheckpointEvery: -1})
+	if err != nil {
+		t.Fatalf("New: %v", err)
 	}
-	recPast.Deadline = pastRec.Deadline
-	pastRoom, err := Resume(killer3.New(), store.history(cfg.RoomID, killer3.Name), recPast, Options{
+	rec := store.rec()
+	rec.Deadline = time.Now().Add(-10 * time.Millisecond)
+	h := store.history(cfg.RoomID, killer3.Name)
+	r.Close()
+
+	pastRoom, err := Resume(killer3.New(), h, rec, Options{
 		Durability:      store,
 		PhaseDuration:   time.Hour,
 		CheckpointEvery: -1,
@@ -262,6 +266,8 @@ func TestRoom_ResumePreservesPersistedDeadline(t *testing.T) {
 		t.Fatalf("Resume past deadline: %v", err)
 	}
 	defer pastRoom.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
 	waitFor(t, func() bool {
 		got, err := pastRoom.Status(ctx)
 		return err == nil && got.Phase != killer3.PhaseNight
