@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: felix-grafana-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  felix-overview.json: |
+    {
+      "title": "Felix Room Ops",
+      "uid": "felix-room-ops",
+      "schemaVersion": 39,
+      "version": 1,
+      "timezone": "browser",
+      "refresh": "30s",
+      "panels": [
+        {"type":"timeseries","title":"HTTP requests/s","gridPos":{"h":8,"w":12,"x":0,"y":0},"targets":[{"expr":"sum(rate(felix_http_requests_total[5m]))","legendFormat":"requests"}]},
+        {"type":"timeseries","title":"HTTP 5xx ratio","gridPos":{"h":8,"w":12,"x":12,"y":0},"targets":[{"expr":"felix:http_error_ratio5m","legendFormat":"5xx ratio"}]},
+        {"type":"timeseries","title":"WS active connections","gridPos":{"h":8,"w":8,"x":0,"y":8},"targets":[{"expr":"felix_ws_connections","legendFormat":"ws"}]},
+        {"type":"timeseries","title":"Rate limited/s","gridPos":{"h":8,"w":8,"x":8,"y":8},"targets":[{"expr":"sum(rate(felix_rate_limited_total[5m]))","legendFormat":"429"}]},
+        {"type":"timeseries","title":"Room actions/s","gridPos":{"h":8,"w":8,"x":16,"y":8},"targets":[{"expr":"sum(rate(felix_room_actions_total[5m])) by (result)","legendFormat":"{{result}}"}]},
+        {"type":"timeseries","title":"Agent runs/s","gridPos":{"h":8,"w":12,"x":0,"y":16},"targets":[{"expr":"sum(rate(felix_agent_runs_total[5m]))","legendFormat":"runs"},{"expr":"sum(rate(felix_agent_degraded_total[5m]))","legendFormat":"degraded"}]},
+        {"type":"timeseries","title":"Agent approval backlog","gridPos":{"h":8,"w":12,"x":12,"y":16},"targets":[{"expr":"felix_agent_runs_awaiting_approval","legendFormat":"awaiting"}]},
+        {"type":"timeseries","title":"Agent tokens/s","gridPos":{"h":8,"w":12,"x":0,"y":24},"targets":[{"expr":"sum(rate(felix_agent_tokens_total[5m])) by (kind)","legendFormat":"{{kind}}"}]},
+        {"type":"timeseries","title":"Agent cost USD total","gridPos":{"h":8,"w":12,"x":12,"y":24},"targets":[{"expr":"felix_agent_cost_usd_total","legendFormat":"USD"}]}
+      ]
+    }

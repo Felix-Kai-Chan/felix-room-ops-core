@@ -1,0 +1,10 @@
+$ start server for Agent dry-run / approval demo
+server pid=91300
+room=r_3c8360390549bc23a89b9366
+$ trigger a fault/alert and ask ops_agent for a dry-run draft
+{"status":"awaiting_approval","draft":{"kind":"config_change","summary":"建议启用阶段超时并提高突发限流，降低卡房与重连抖动。","changes":2},"tool_calls":["get_room_status","read_events","get_room_view","check_metrics"],"usage":{"prompt_tokens":0,"completion_tokens":0,"total_tokens":0,"cost_usd":0,"attempts":0}}
+$ human approves the draft (no action executed before this point)
+{"status":"executed","decision":"approve","event_seq":"n/a","error":null}
+$ audit trail
+[{"action":"approved","actor_id":"p_e7599104667a4d23","summary":"建议启用阶段超时并提高突发限流，降低卡房与重连抖动。"},{"action":"run_created","actor_id":"p_e7599104667a4d23","summary":"建议启用阶段超时并提高突发限流，降低卡房与重连抖动。"}]
+$ PASS: draft required approval; approval executed once; audit is queryable

@@ -21,6 +21,7 @@ import (
 
 	"felix-room-ops-core/internal/agent"
 	"felix-room-ops-core/internal/engine"
+	"felix-room-ops-core/internal/identity"
 	"felix-room-ops-core/internal/lobby"
 	"felix-room-ops-core/internal/room"
 )
@@ -46,6 +47,9 @@ type Options struct {
 	SharedLimiter SharedRateLimiter
 	// Agent, when set, exposes the M4 agent run/approval/audit API.
 	Agent *agent.Service
+	// OIDC enables optional real-account login; Users persists the identity map.
+	OIDC  *OIDCConfig
+	Users identity.Store
 }
 
 // SharedRateLimiter is a cluster-wide token bucket implementation.
@@ -64,6 +68,7 @@ type Gateway struct {
 	logger  *slog.Logger
 	upgrade websocket.Upgrader
 	agent   *agent.Service
+	oidc    *oidcRuntime
 }
 
 func New(backend lobby.Backend, opts Options) (*Gateway, error) {
@@ -106,6 +111,10 @@ func New(backend lobby.Backend, opts Options) (*Gateway, error) {
 		logger:  opts.Logger,
 		agent:   opts.Agent,
 	}
+	if opts.OIDC.enabled() {
+		g.oidc = newOIDCRuntime(opts.OIDC, opts.Users, opts.Now, opts.Logger)
+		g.oidc.issuer = tokens
+	}
 	g.upgrade = websocket.Upgrader{
 		ReadBufferSize:  4096,
 		WriteBufferSize: 4096,
@@ -137,6 +146,8 @@ func (g *Gateway) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /api/v1/auth/guest", g.handleGuest)
 	mux.HandleFunc("POST /api/v1/auth/refresh", g.handleRefresh)
+	mux.HandleFunc("GET /api/v1/auth/oidc/login", g.handleOIDCLogin)
+	mux.HandleFunc("GET /api/v1/auth/oidc/callback", g.handleOIDCCallback)
 	mux.HandleFunc("POST /api/v1/rooms", g.handleCreateRoom)
 	mux.HandleFunc("GET /api/v1/rooms", g.handleListRooms)
 	mux.HandleFunc("GET /api/v1/rooms/{roomID}", g.roomRoute(g.handleGetRoom))

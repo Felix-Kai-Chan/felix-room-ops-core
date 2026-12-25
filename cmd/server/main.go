@@ -17,6 +17,8 @@ import (
 	"felix-room-ops-core/internal/agent/agentstore"
 	"felix-room-ops-core/internal/engine"
 	"felix-room-ops-core/internal/gateway"
+	"felix-room-ops-core/internal/identity"
+	"felix-room-ops-core/internal/identity/identitystore"
 	"felix-room-ops-core/internal/lobby"
 	"felix-room-ops-core/internal/ruleset/killer3"
 	"felix-room-ops-core/internal/ruleset/werewolf"
@@ -31,6 +33,12 @@ type config struct {
 	SessionSecrets   []string
 	AdminToken       string
 	SessionTTL       time.Duration
+	OIDCIssuer       string
+	OIDCClientID     string
+	OIDCClientSecret string
+	OIDCRedirectURL  string
+	OIDCFrontendURL  string
+	OIDCScopes       []string
 	RateRPS          float64
 	RateBurst        int
 	PhaseDuration    time.Duration
@@ -76,6 +84,7 @@ func main() {
 	var leases lobby.LeaseStore
 	var sharedLimiter gateway.SharedRateLimiter
 	var agentStore agent.RunStore
+	var identityStore identity.Store
 	if cfg.DatabaseURL != "" {
 		pg, err := store.OpenPG(ctx, cfg.DatabaseURL)
 		if err != nil {
@@ -91,10 +100,12 @@ func main() {
 		leases = pg
 		sharedLimiter = pg
 		agentStore = agentstore.New(pg.DB())
+		identityStore = identitystore.New(pg.DB())
 		go pg.CleanupLoop(ctx, cfg.CleanupInterval, cfg.ActionKeyTTL, cfg.RateBucketTTL)
 		logger.Info("store_ready", "driver", "postgres")
 	} else {
 		st = store.NewMemory()
+		identityStore = identity.NewMemoryStore()
 		logger.Warn("store_ready", "driver", "memory", "warning", "DATABASE_URL not set; state is lost on restart")
 	}
 
@@ -153,11 +164,24 @@ func main() {
 		os.Exit(1)
 	}
 
+	var oidcCfg *gateway.OIDCConfig
+	if cfg.OIDCIssuer != "" && cfg.OIDCClientID != "" {
+		oidcCfg = &gateway.OIDCConfig{
+			Issuer:           cfg.OIDCIssuer,
+			ClientID:         cfg.OIDCClientID,
+			ClientSecret:     cfg.OIDCClientSecret,
+			RedirectURL:      cfg.OIDCRedirectURL,
+			FrontendRedirect: cfg.OIDCFrontendURL,
+			Scopes:           cfg.OIDCScopes,
+		}
+	}
 	gw, err := gateway.New(mgr, gateway.Options{
 		TokenSecret:    cfg.SessionSecret,
 		TokenSecrets:   cfg.SessionSecrets,
 		AdminToken:     cfg.AdminToken,
 		TokenTTL:       cfg.SessionTTL,
+		OIDC:           oidcCfg,
+		Users:          identityStore,
 		RateRPS:        cfg.RateRPS,
 		RateBurst:      cfg.RateBurst,
 		WSPollInterval: cfg.WSPollInterval,
@@ -252,6 +276,12 @@ func loadConfig() (config, error) {
 		SessionSecrets:   splitCSV(os.Getenv("SESSION_SECRETS")),
 		AdminToken:       os.Getenv("ADMIN_TOKEN"),
 		SessionTTL:       envDurationOr("SESSION_TTL", 24*time.Hour),
+		OIDCIssuer:       os.Getenv("OIDC_ISSUER"),
+		OIDCClientID:     os.Getenv("OIDC_CLIENT_ID"),
+		OIDCClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
+		OIDCRedirectURL:  os.Getenv("OIDC_REDIRECT_URL"),
+		OIDCFrontendURL:  os.Getenv("OIDC_FRONTEND_REDIRECT"),
+		OIDCScopes:       splitCSV(envOr("OIDC_SCOPES", "openid,email,profile")),
 		RateRPS:          envFloatOr("RATE_RPS", 10),
 		RateBurst:        envIntOr("RATE_BURST", 20),
 		PhaseDuration:    envDurationOr("PHASE_DURATION", 0),

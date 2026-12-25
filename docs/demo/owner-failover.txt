@@ -1,0 +1,14 @@
+$ start server-a (owner) and server-b (standby)
+server-a pid=93387  server-b pid=93396  lease_ttl=2s
+$ create room on server-a
+room=r_48d4ac4f59238d55d9a8c017 players=p_7263646f13f15055 p_dbf7adf821d37ca0 p_9c9d053f18252e22 p_0e11d26d253b59ca
+lease owner before crash: demo-a
+$ owner before crash
+$ kill -9 server-a (simulate hard owner crash)
+$ client reconnects to server-b with after=0; wait for lease takeover...
+reconnect status=200 (expected 200)
+lease owner after takeover: demo-b
+$ owner after takeover
+$ afterSeq backfill from new owner
+{"latest_seq":1,"event_count":1,"seqs":[1]}
+$ PASS: owner moved to server-b, client reconnected, history backfilled

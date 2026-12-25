@@ -25,6 +25,10 @@ RATE_RPS=0 go run ./cmd/loadtest -rooms 2 -players 12 -concurrency 16 -duration 
 
 保留默认 `RATE_RPS=10` 会快速出现 `429`，这是每玩家共享令牌桶的预期保护行为。
 
+`scripts/soak.sh` 烟测（内存模式、2 房间 × 12 人、3s、16 workers）：
+44,452 请求，≈14,816 RPS，0 错误，P50 0.71ms / P95 2.47ms / P99 4.74ms。
+该数字只验证脚本与内存路径；生产容量以 PG 基线为准。
+
 ## RTO / 故障接管
 
 | 场景 | 观察 |

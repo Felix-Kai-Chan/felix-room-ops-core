@@ -1,6 +1,18 @@
 groups:
   - name: felix-room-ops
     rules:
+      - record: felix:http_error_ratio5m
+        expr: |
+          sum(rate(felix_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(felix_http_requests_total[5m])), 1)
+
+      - record: felix:agent_degraded_ratio10m
+        expr: |
+          sum(rate(felix_agent_degraded_total[10m]))
+          /
+          clamp_min(sum(rate(felix_agent_runs_total[10m])), 1)
+
       - alert: FelixHighHTTP5xxRate
         expr: |
           sum(rate(felix_http_requests_total{status=~"5.."}[5m]))

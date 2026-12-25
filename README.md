@@ -2,6 +2,16 @@
 
 棋牌/休闲游戏平台 + AI Agent 旁路层的单仓库项目。
 
+## 演示
+
+**Owner 切换 / 断线重连 / seq 补发**
+
+![owner failover](docs/demo/owner-failover.gif)
+
+**Ops Agent：故障排查 → dry-run 草案 → 人工 Approve → 审计**
+
+![agent approval](docs/demo/agent-approval.gif)
+
 - 游戏岗叙事：通用房间服框架（单写者 + FSM + 可插拔 RuleSet + 视角隔离）
 - Agent 岗叙事：AI 托管玩家 / 复盘教练 / Ops Agent（工具调用、护栏、审批、审计）
 
@@ -48,6 +58,14 @@ delegate 视角隔离测试确保只投影 `View(actorID)`；审批时校验 `ph
 排障案例）；认证支持 `SESSION_SECRETS` 多密钥滚动轮换与 `POST /api/v1/auth/refresh`；
 `ADMIN_TOKEN` 保护 `/metrics`；新增 `cmd/migrate`、Docker 多二进制、K8s base/staging/production
 overlay、迁移 Job、HPA/PDB/NetworkPolicy 与 tag 触发的 GHCR 发布流水线。
+
+**可选真实账号 / OIDC**：配置 `OIDC_ISSUER`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET` 后，
+`GET /api/v1/auth/oidc/login` 走标准 Authorization Code Flow；回调验证 ID Token 并 upsert `users` 表，
+再签发与 guest 相同的 HMAC session。`users` 表迁移在 `0004_users.sql`，会话仍支持多密钥轮换。
+
+**M5.5 已完成**：`scripts/soak.sh`、`scripts/backup-restore.sh`、`docs/slo.md`、`docs/runbook.md`；
+`docs/demo/` 下有 owner 切换与 Agent 审批两个 GIF；`deploy/observability/` 提供 kube-prometheus-stack
+/ Loki / Promtail values、Grafana dashboard 和告警规则。
 
 **前端控制台已启动（M3 并行）**：`web/` 暗黑控制台（Vite + React + Tailwind + shadcn/ui 风格），
 覆盖建房 / 独立游客视角切换 / Public·Mafia·Police 事件流 / WS 断线重连 seq 补发，
@@ -172,7 +190,7 @@ npm run dev        # http://127.0.0.1:5175，代理 /api 与 WS 到 :10000
   REST 遇到 `lease_lost` / `route_forward_failed` / `route_unavailable` 自动重试（动作/建房沿用幂等键）。
 - 前端质量命令：`npm run typecheck` / `npm test` / `npm run build`（CI 已包含）。
 
-常用环境变量：`HTTP_ADDR`（`:10000`）、`DATABASE_URL`、`SESSION_SECRET`、`SESSION_SECRETS`（可选，首项签名，其余验签轮换）、`ADMIN_TOKEN`（保护 `/metrics`）、`SESSION_TTL`（`24h`）、
+常用环境变量：`HTTP_ADDR`（`:10000`）、`DATABASE_URL`、`SESSION_SECRET`、`SESSION_SECRETS`（可选，首项签名，其余验签轮换）、`ADMIN_TOKEN`（保护 `/metrics`）、`SESSION_TTL`（`24h`）、`OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` / `OIDC_REDIRECT_URL`（可选真实账号 OIDC 登录）、
 `RATE_RPS`（`10`，<=0 关闭）、`RATE_BURST`（`20`）、`PHASE_DURATION`（`0` 关闭自动推进）、
 `CHECKPOINT_EVERY`（`16`）、`INBOX_SIZE`（`64`）、`PERSIST_TIMEOUT`（`5s`）、
 `WS_POLL_INTERVAL`（`100ms`）、`SHUTDOWN_TIMEOUT`（`10s`）。

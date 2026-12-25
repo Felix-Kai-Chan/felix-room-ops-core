@@ -3,6 +3,24 @@
 Base manifests live in `deploy/k8s/base`; staging/production overlays set the
 namespace, replica count, image tag and host.
 
+## 官方 API 模板映射
+
+所有资源都是 Kubernetes 官方 API 的标准对象，没有自定义 CRD：
+
+| 文件 | API/对象 | 官方模板 | 可改参数 |
+|---|---|---|---|
+| `deployment.yaml` | `apps/v1 Deployment` | Deployment | image、replicas、resources、探针、`INSTANCE_ENDPOINT` |
+| `service.yaml` | `v1 Service` | Service | port、selector |
+| `ingress.yaml` | `networking.k8s.io/v1 Ingress` | Ingress | host、TLS secret、WebSocket 超时注解 |
+| `hpa.yaml` | `autoscaling/v2 HPA` | HorizontalPodAutoscaler | min/max、CPU 阈值、扩缩容策略 |
+| `pdb.yaml` | `policy/v1 PDB` | PodDisruptionBudget | minAvailable |
+| `migrate-job.yaml` | `batch/v1 Job` | Job | image、backoffLimit、TTL |
+| `networkpolicy.yaml` | `networking.k8s.io/v1 NetworkPolicy` | NetworkPolicy | 允许的命名空间/端口 |
+| `configmap.yaml` / `secret.example.yaml` | `v1 ConfigMap/Secret` | ConfigMap/Secret | 所有运行参数、密钥 |
+
+`INSTANCE_ID`/`INSTANCE_ENDPOINT` 使用官方 Downward API（`metadata.name` / `status.podIP`），
+多副本租约才能把请求转发到正确 owner。
+
 ## Bootstrap
 
 ```bash

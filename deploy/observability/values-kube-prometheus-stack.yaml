@@ -1,0 +1,59 @@
+# Helm values for prometheus-community/kube-prometheus-stack.
+# Install:
+#   helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+#   helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+#     -n monitoring --create-namespace -f deploy/observability/values-kube-prometheus-stack.yaml
+grafana:
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      url: http://loki.monitoring.svc.cluster.local:3100
+      access: proxy
+
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: "2"
+        memory: 2Gi
+    additionalScrapeConfigs:
+      - job_name: felix-server
+        metrics_path: /metrics
+        scheme: http
+        authorization:
+          credentials_file: /etc/prometheus/secrets/felix-admin-token/admin-token
+        static_configs:
+          - targets:
+              - felix-server.felix-production.svc.cluster.local:10000
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: instance
+            replacement: felix-server
+    volumes:
+      - name: felix-admin-token
+        secret:
+          secretName: felix-prometheus-token
+    volumeMounts:
+      - name: felix-admin-token
+        mountPath: /etc/prometheus/secrets/felix-admin-token
+        readOnly: true
+
+alertmanager:
+  config:
+    route:
+      receiver: default
+      routes:
+        - matchers: ['severity="page"']
+          receiver: page
+    receivers:
+      - name: default
+      - name: page

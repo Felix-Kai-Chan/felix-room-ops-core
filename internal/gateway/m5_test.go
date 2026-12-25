@@ -25,6 +25,14 @@ func TestGateway_RefreshAndTokenRotation(t *testing.T) {
 	}
 }
 
+func TestGateway_OIDCDisabled(t *testing.T) {
+	srv, _ := newTestServer(t, Options{})
+	resp, data := doJSON(t, http.MethodGet, srv.URL+"/api/v1/auth/oidc/login", "", "", nil)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("oidc login status=%d body=%s", resp.StatusCode, data)
+	}
+}
+
 func TestGateway_AuthRefreshAndAdminMetrics(t *testing.T) {
 	srv, _ := newTestServer(t, Options{AdminToken: "admin-secret"})
 	g := guest(t, srv.URL)
