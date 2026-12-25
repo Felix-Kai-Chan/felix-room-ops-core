@@ -49,6 +49,13 @@ func DefaultPromptRegistry() *PromptRegistry {
 			CreatedAt: now,
 		},
 		{
+			Scenario:  ScenarioCommentary,
+			Version:   1,
+			Template:  "You are a live AI commentator for room {{room_id}}. Status={{status_json}} Events={{history_json}}. Produce concise, exciting public commentary; never reveal hidden roles or private intel. Return JSON: {\"summary\":\"...\",\"reason\":\"...\",\"confidence\":0..1}.",
+			Variables: []string{"room_id", "status_json", "history_json"},
+			CreatedAt: now,
+		},
+		{
 			Scenario:  ScenarioCoach,
 			Version:   1,
 			Template:  "You are a read-only replay coach for room {{room_id}}. Status={{status_json}} Events={{history_json}}. Explain turning points without revealing hidden roles. Return JSON: {\"summary\":\"...\",\"reason\":\"...\",\"confidence\":0..1}.",

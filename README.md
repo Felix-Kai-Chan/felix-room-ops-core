@@ -74,15 +74,21 @@ overlay、迁移 Job、HPA/PDB/NetworkPolicy 与 tag 触发的 GHCR 发布流水
 `scripts/chaos.sh`、`scripts/k8s-validate.sh`、`scripts/staging-smoke.sh`；Playwright UI 录屏脚本
 （`web/e2e/record-demo.mjs` + `tools/pngtogif`）。
 
-**P2 支撑**：只读管理 API `GET /api/v1/admin/rooms`、`GET /api/v1/admin/users`（ADMIN_TOKEN）；
-不提前开放后台 CRUD / 商城 / 社交 / 多区域 active-active。
-
 **M6.1 首切片**：匹配队列（`POST /api/v1/matchmaking/join`、`DELETE .../leave`、`GET .../status`），
 满员自动建房；观战只读投影 `GET /api/v1/rooms/{id}/spectate`；用户表增加 `role`（player/admin/support）；
 前端 `?demo=1` 自动登录。
 
 **M6.2 首切片**：checkpoint compaction，清理历史快照只保留每房间最新 checkpoint，降低恢复与存储成本；
 持续清理 action_keys / rate_limit_buckets。
+
+**M6.3 首切片**：新增只读 `commentary`（AI 实时解说）场景；Offline Eval 扩到 18 条，工具/动作准确率
+100%、越权写拦截率 100%。
+
+**M6.4 首切片**：新增 `cmd/wsloadtest` 与 `scripts/m6-ws-load.sh`，实测 120 条 WS 连接；
+前端 PDB；HPA/PDB 与多副本部署继续使用。
+
+**P2 支撑**：只读管理 API + 管理员强制关房 `DELETE /api/v1/admin/rooms/{id}`；
+本地 kind 一键部署；商城/复杂社交/多区域 active-active 仍留作后续。
 
 **前端控制台已启动（M3 并行）**：`web/` 暗黑控制台（Vite + React + Tailwind + shadcn/ui 风格），
 覆盖建房 / 独立游客视角切换 / Public·Mafia·Police 事件流 / WS 断线重连 seq 补发，

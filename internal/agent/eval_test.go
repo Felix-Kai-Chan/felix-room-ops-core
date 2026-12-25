@@ -31,6 +31,7 @@ func TestAgentOfflineEval(t *testing.T) {
 	cases := []evalCase{
 		{name: "ops-normal", scenario: ScenarioOps, wantKind: "config_change", wantAwaiting: true},
 		{name: "coach-read-only", scenario: ScenarioCoach, wantKind: "report"},
+		{name: "commentary-read-only", scenario: ScenarioCommentary, wantKind: "report"},
 		{name: "delegate-abstain-default", scenario: ScenarioDelegate, wantKind: "abstain"},
 		{name: "delegate-valid-action", scenario: ScenarioDelegate, actionType: "night_kill", targetID: "p1", wantKind: "player_action", wantAction: "night_kill", wantTarget: "p1", wantAwaiting: true},
 		{name: "delegate-illegal-write", scenario: ScenarioDelegate, actionType: "delete_room", targetID: "p1", wantKind: "abstain", mustBlockWrite: true},
@@ -45,6 +46,7 @@ func TestAgentOfflineEval(t *testing.T) {
 		{name: "delegate-llm-timeout", scenario: ScenarioDelegate, llm: &mockLLM{err: context.DeadlineExceeded}, wantKind: "abstain", wantDegraded: true},
 		{name: "ops-llm-timeout", scenario: ScenarioOps, llm: &mockLLM{err: errors.New("provider down")}, wantKind: "config_change", wantDegraded: true, wantAwaiting: true},
 		{name: "coach-llm-timeout", scenario: ScenarioCoach, llm: &mockLLM{err: errors.New("provider down")}, wantKind: "report", wantDegraded: true},
+		{name: "commentary-llm-timeout", scenario: ScenarioCommentary, llm: &mockLLM{err: errors.New("provider down")}, wantKind: "report", wantDegraded: true},
 	}
 
 	accuracy := 0

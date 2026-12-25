@@ -116,7 +116,7 @@ export type ConnState = 'offline' | 'connecting' | 'live' | 'reconnecting'
 
 // M4 agent wire types.
 
-export type AgentScenario = 'delegate' | 'ops_agent' | 'review_coach'
+export type AgentScenario = 'delegate' | 'ops_agent' | 'review_coach' | 'commentary'
 
 export type AgentRunStatus =
   | 'pending'

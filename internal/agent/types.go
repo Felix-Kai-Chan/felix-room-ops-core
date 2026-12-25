@@ -18,9 +18,10 @@ import (
 
 // Scenarios supported by the first M4 vertical slice.
 const (
-	ScenarioDelegate = "delegate"
-	ScenarioOps      = "ops_agent"
-	ScenarioCoach    = "review_coach"
+	ScenarioDelegate   = "delegate"
+	ScenarioOps        = "ops_agent"
+	ScenarioCoach      = "review_coach"
+	ScenarioCommentary = "commentary"
 )
 
 // Fallback policies for delegated players.

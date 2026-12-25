@@ -48,6 +48,8 @@ func (p *RulePlanner) Plan(_ context.Context, in PlanInput) (Draft, error) {
 		return p.opsDraft(in), nil
 	case ScenarioCoach:
 		return p.coachDraft(in), nil
+	case ScenarioCommentary:
+		return p.commentaryDraft(in), nil
 	case ScenarioDelegate:
 		return p.delegateDraft(in), nil
 	default:
@@ -114,6 +116,27 @@ func (*RulePlanner) coachDraft(in PlanInput) Draft {
 		Summary:    fmt.Sprintf("只读复盘：%s，phase=%s round=%d，事件 %d 条（%s）。", outcome, in.Status.Phase, in.Status.Round, len(in.Events), strings.Join(parts, ", ")),
 		Reason:     "review coach is read-only; hidden roles are never exposed",
 		Confidence: 0.8,
+	}
+}
+
+func (*RulePlanner) commentaryDraft(in PlanInput) Draft {
+	counts := map[string]int{}
+	for _, ev := range in.Events {
+		counts[string(ev.Type)]++
+	}
+	outcome := "对局进行中"
+	if in.Status.Finished {
+		outcome = "对局结束"
+		if in.Status.Winner != "" {
+			outcome += "，胜方=" + string(in.Status.Winner)
+		}
+	}
+	return Draft{
+		ID:         "draft-" + in.Status.RoomID + "-cast",
+		Kind:       "report",
+		Summary:    fmt.Sprintf("AI 解说：%s，当前 %s / 第 %d 回合，已产生 %d 条公开事件。", outcome, in.Status.Phase, in.Status.Round, len(in.Events)),
+		Reason:     fmt.Sprintf("event_counts=%v", counts),
+		Confidence: 0.72,
 	}
 }
 

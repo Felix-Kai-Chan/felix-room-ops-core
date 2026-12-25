@@ -162,7 +162,7 @@ func (s *Service) CreateRun(ctx context.Context, roomID, actorID string, req Cre
 	}
 	req.Scenario = normalizeScenario(req.Scenario)
 	if !validScenario(req.Scenario) {
-		return Run{}, fmt.Errorf("%w: scenario must be delegate, ops_agent or review_coach", ErrInvalidRequest)
+		return Run{}, fmt.Errorf("%w: scenario must be delegate, ops_agent, review_coach or commentary", ErrInvalidRequest)
 	}
 	if req.SubjectID != "" && req.SubjectID != actorID {
 		return Run{}, fmt.Errorf("%w: subject_id must equal the authenticated player", ErrNotRunOwner)
@@ -639,13 +639,15 @@ func normalizeScenario(s string) string {
 		return ScenarioOps
 	case "coach", "review_coach", "review", "replay":
 		return ScenarioCoach
+	case "commentary", "commentator", "ai_commentary", "caster":
+		return ScenarioCommentary
 	default:
 		return strings.ToLower(strings.TrimSpace(s))
 	}
 }
 
 func validScenario(s string) bool {
-	return s == ScenarioDelegate || s == ScenarioOps || s == ScenarioCoach
+	return s == ScenarioDelegate || s == ScenarioOps || s == ScenarioCoach || s == ScenarioCommentary
 }
 
 func normalizeFallback(s string) string {

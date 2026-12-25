@@ -63,6 +63,7 @@ const STATUS_META: Record<string, { label: string; badge: 'warning' | 'success' 
 const SCENARIOS: { value: AgentScenario; label: string; hint: string }[] = [
   { value: 'ops_agent', label: 'Ops', hint: '告警解释 / 配置建议' },
   { value: 'review_coach', label: 'Coach', hint: '只读复盘' },
+  { value: 'commentary', label: 'Cast', hint: 'AI 实时解说' },
   { value: 'delegate', label: 'Delegate', hint: '托管玩家动作' },
 ]
 
