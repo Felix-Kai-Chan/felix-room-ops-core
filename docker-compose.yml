@@ -21,7 +21,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    environment:
+    environment: &server-env
       HTTP_ADDR: ":8080"
       DATABASE_URL: "postgres://felix:felix@db:5432/felix?sslmode=disable"
       SESSION_SECRET: "${SESSION_SECRET:-dev-insecure-secret-change-me}"
@@ -34,8 +34,32 @@ services:
       PERSIST_TIMEOUT: "${PERSIST_TIMEOUT:-5s}"
       WS_POLL_INTERVAL: "${WS_POLL_INTERVAL:-100ms}"
       SHUTDOWN_TIMEOUT: "${SHUTDOWN_TIMEOUT:-10s}"
+      INSTANCE_ID: "${INSTANCE_ID:-server-a}"
+      INSTANCE_ENDPOINT: "http://server:8080"
+      LEASE_TTL: "${LEASE_TTL:-10s}"
+      LEASE_RENEW: "${LEASE_RENEW:-3s}"
+      PPROF_ADDR: "${PPROF_ADDR:-:6060}"
     ports:
       - "8080:8080"
+      - "6060:6060"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  server-b:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *server-env
+      INSTANCE_ID: "${INSTANCE_ID_B:-server-b}"
+      INSTANCE_ENDPOINT: "http://server-b:8080"
+    ports:
+      - "8081:8080"
+      - "6061:6060"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
       interval: 5s
