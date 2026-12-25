@@ -27,6 +27,7 @@ import (
 	"felix-room-ops-core/internal/identity"
 	"felix-room-ops-core/internal/lobby"
 	"felix-room-ops-core/internal/matchmaking"
+	"felix-room-ops-core/internal/rewards"
 	"felix-room-ops-core/internal/room"
 )
 
@@ -74,6 +75,7 @@ type Gateway struct {
 	agent   *agent.Service
 	oidc    *oidcRuntime
 	match   *matchmaking.Queue
+	rewards *rewards.Service
 }
 
 func New(backend lobby.Backend, opts Options) (*Gateway, error) {
@@ -116,6 +118,7 @@ func New(backend lobby.Backend, opts Options) (*Gateway, error) {
 		logger:  opts.Logger,
 		agent:   opts.Agent,
 		match:   matchmaking.New(opts.Now),
+		rewards: rewards.NewFromEnv(opts.Now),
 	}
 	if opts.OIDC.enabled() {
 		g.oidc = newOIDCRuntime(opts.OIDC, opts.Users, opts.Now, opts.Logger)
@@ -161,6 +164,9 @@ func (g *Gateway) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/matchmaking/leave", g.handleMatchLeave)
 	mux.HandleFunc("GET /api/v1/matchmaking/status", g.handleMatchStatus)
 	mux.HandleFunc("GET /api/v1/rooms/{roomID}/spectate", g.handleSpectate)
+	mux.HandleFunc("GET /api/v1/ads/rewarded/config", g.handleRewardConfig)
+	mux.HandleFunc("GET /api/v1/me/wallet", g.handleWallet)
+	mux.HandleFunc("POST /api/v1/ads/rewarded/mock-ssv", g.handleMockSSV)
 	mux.HandleFunc("POST /api/v1/rooms", g.handleCreateRoom)
 	mux.HandleFunc("GET /api/v1/rooms", g.handleListRooms)
 	mux.HandleFunc("GET /api/v1/rooms/{roomID}", g.roomRoute(g.handleGetRoom))

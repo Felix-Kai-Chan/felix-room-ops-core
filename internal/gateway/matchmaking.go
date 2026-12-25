@@ -84,6 +84,10 @@ func (g *Gateway) handleMatchStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, matchResponse{Status: "idle"})
 		return
 	}
+	if ticket.RoomID != "" {
+		writeJSON(w, http.StatusOK, matchResponse{Status: "matched", RoomID: ticket.RoomID, Ticket: &ticket})
+		return
+	}
 	writeJSON(w, http.StatusOK, matchResponse{Status: "queued", Ticket: &ticket})
 }
 

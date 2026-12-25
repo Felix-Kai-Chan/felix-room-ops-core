@@ -35,17 +35,25 @@ type Ready struct {
 }
 
 type Queue struct {
-	mu       sync.Mutex
-	byPlayer map[string]Ticket
-	queues   map[string][]Ticket
-	now      func() time.Time
+	mu        sync.Mutex
+	byPlayer  map[string]Ticket
+	queues    map[string][]Ticket
+	matched   map[string]Ticket
+	matchedAt map[string]time.Time
+	now       func() time.Time
 }
 
 func New(now func() time.Time) *Queue {
 	if now == nil {
 		now = time.Now
 	}
-	return &Queue{byPlayer: map[string]Ticket{}, queues: map[string][]Ticket{}, now: now}
+	return &Queue{
+		byPlayer:  map[string]Ticket{},
+		queues:    map[string][]Ticket{},
+		matched:   map[string]Ticket{},
+		matchedAt: map[string]time.Time{},
+		now:       now,
+	}
 }
 
 func (q *Queue) Join(playerID, ruleSet string, seats int) (Ticket, *Ready, error) {
@@ -59,6 +67,9 @@ func (q *Queue) Join(playerID, ruleSet string, seats int) (Ticket, *Ready, error
 			return existing, nil, nil
 		}
 		q.removeLocked(playerID)
+	}
+	if matched, ok := q.matchedStatusLocked(playerID); ok {
+		return matched, nil, nil
 	}
 	ticket := Ticket{
 		ID:        newID("mt"),
@@ -88,8 +99,10 @@ func (q *Queue) Join(playerID, ruleSet string, seats int) (Ticket, *Ready, error
 func (q *Queue) Match(ready Ready, roomID string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	for i := range ready.Tickets {
-		ready.Tickets[i].RoomID = roomID
+	for _, t := range ready.Tickets {
+		t.RoomID = roomID
+		q.matched[t.PlayerID] = t
+		q.matchedAt[t.PlayerID] = q.now().UTC()
 	}
 }
 
@@ -111,7 +124,10 @@ func (q *Queue) Requeue(ready Ready) {
 func (q *Queue) Leave(playerID string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return q.removeLocked(playerID)
+	removed := q.removeLocked(playerID)
+	delete(q.matched, playerID)
+	delete(q.matchedAt, playerID)
+	return removed
 }
 
 func (q *Queue) removeLocked(playerID string) bool {
@@ -137,8 +153,25 @@ func (q *Queue) removeLocked(playerID string) bool {
 func (q *Queue) Status(playerID string) (Ticket, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	t, ok := q.byPlayer[playerID]
-	return t, ok
+	if t, ok := q.byPlayer[playerID]; ok {
+		return t, true
+	}
+	return q.matchedStatusLocked(playerID)
+}
+
+// matchedStatusLocked lets every member of a ready group learn the room id.
+// Tickets are retained briefly so clients can poll after the joining player.
+func (q *Queue) matchedStatusLocked(playerID string) (Ticket, bool) {
+	t, ok := q.matched[playerID]
+	if !ok {
+		return Ticket{}, false
+	}
+	if q.now().Sub(q.matchedAt[playerID]) > 5*time.Minute {
+		delete(q.matched, playerID)
+		delete(q.matchedAt, playerID)
+		return Ticket{}, false
+	}
+	return t, true
 }
 
 // Snapshot returns queued tickets sorted by creation time (admin/debug).

@@ -44,3 +44,21 @@ func TestQueueLeaveAndInvalid(t *testing.T) {
 		t.Fatal("ticket still present after leave")
 	}
 }
+
+func TestMatchedStatusVisibleToEveryTicket(t *testing.T) {
+	q := New(nil)
+	if _, ready, err := q.Join("p0", "killer3", 2); err != nil || ready != nil {
+		t.Fatalf("p0 join: ready=%v err=%v", ready, err)
+	}
+	_, ready, err := q.Join("p1", "killer3", 2)
+	if err != nil || ready == nil {
+		t.Fatalf("p1 join: ready=%v err=%v", ready, err)
+	}
+	q.Match(*ready, "r1")
+	for _, id := range []string{"p0", "p1"} {
+		ticket, ok := q.Status(id)
+		if !ok || ticket.RoomID != "r1" {
+			t.Fatalf("%s status = %+v, %v", id, ticket, ok)
+		}
+	}
+}
