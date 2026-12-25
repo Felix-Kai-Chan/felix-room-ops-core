@@ -1,0 +1,503 @@
+package gateway
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"felix-room-ops-core/internal/engine"
+	"felix-room-ops-core/internal/lobby"
+	"felix-room-ops-core/internal/room"
+)
+
+// Options configures the HTTP/WS gateway. Time zero values take sensible
+// defaults; TokenSecret is required.
+type Options struct {
+	TokenSecret    string
+	TokenTTL       time.Duration
+	RateRPS        float64
+	RateBurst      int
+	WSPollInterval time.Duration
+	ActionTimeout  time.Duration
+	DedupTTL       time.Duration
+	MaxBodyBytes   int64
+	Logger         *slog.Logger
+	Now            func() time.Time
+	CheckOrigin    func(*http.Request) bool
+}
+
+// Gateway serves the M2 single HTTP + WebSocket protocol over a lobby.Backend.
+type Gateway struct {
+	backend lobby.Backend
+	opts    Options
+	tokens  *tokenService
+	limiter *rateLimiter
+	dedup   *actionDedup
+	metrics *metrics
+	logger  *slog.Logger
+	upgrade websocket.Upgrader
+}
+
+func New(backend lobby.Backend, opts Options) (*Gateway, error) {
+	if backend == nil {
+		return nil, errors.New("gateway: nil lobby backend")
+	}
+	if opts.TokenTTL <= 0 {
+		opts.TokenTTL = 24 * time.Hour
+	}
+	if opts.WSPollInterval <= 0 {
+		opts.WSPollInterval = 100 * time.Millisecond
+	}
+	if opts.ActionTimeout <= 0 {
+		opts.ActionTimeout = 5 * time.Second
+	}
+	if opts.MaxBodyBytes <= 0 {
+		opts.MaxBodyBytes = 1 << 20
+	}
+	if opts.Logger == nil {
+		opts.Logger = slog.New(slog.NewJSONHandler(io.Discard, nil))
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	tokens, err := newTokenService(opts.TokenSecret, opts.TokenTTL, opts.Now)
+	if err != nil {
+		return nil, err
+	}
+	g := &Gateway{
+		backend: backend,
+		opts:    opts,
+		tokens:  tokens,
+		limiter: newRateLimiter(opts.RateRPS, opts.RateBurst, opts.Now),
+		dedup:   newActionDedup(opts.DedupTTL, opts.Now),
+		metrics: newMetrics(),
+		logger:  opts.Logger,
+	}
+	g.upgrade = websocket.Upgrader{
+		ReadBufferSize:  4096,
+		WriteBufferSize: 4096,
+		CheckOrigin: func(r *http.Request) bool {
+			if opts.CheckOrigin != nil {
+				return opts.CheckOrigin(r)
+			}
+			return true
+		},
+	}
+	return g, nil
+}
+
+// Handler returns the HTTP router, including /healthz, /metrics and /api/v1.
+func (g *Gateway) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		g.metrics.WritePrometheus(w)
+	})
+	mux.HandleFunc("POST /api/v1/auth/guest", g.handleGuest)
+	mux.HandleFunc("POST /api/v1/rooms", g.handleCreateRoom)
+	mux.HandleFunc("GET /api/v1/rooms", g.handleListRooms)
+	mux.HandleFunc("GET /api/v1/rooms/{roomID}", g.handleGetRoom)
+	mux.HandleFunc("POST /api/v1/rooms/{roomID}/join", g.handleJoinRoom)
+	mux.HandleFunc("DELETE /api/v1/rooms/{roomID}", g.handleCloseRoom)
+	mux.HandleFunc("GET /api/v1/rooms/{roomID}/view", g.handleView)
+	mux.HandleFunc("GET /api/v1/rooms/{roomID}/events", g.handleEvents)
+	mux.HandleFunc("POST /api/v1/rooms/{roomID}/actions", g.handleAction)
+	mux.HandleFunc("POST /api/v1/rooms/{roomID}/advance", g.handleAdvance)
+	mux.HandleFunc("GET /api/v1/rooms/{roomID}/ws", g.handleWS)
+	return g.observe(mux)
+}
+
+func (g *Gateway) observe(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w}
+		next.ServeHTTP(sw, r)
+		status := sw.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		route := r.Pattern
+		if route == "" {
+			route = "unmatched"
+		}
+		g.metrics.IncHTTP(route, status)
+		level := slog.LevelInfo
+		if status >= 500 {
+			level = slog.LevelError
+		}
+		g.logger.Log(r.Context(), level, "http_request",
+			"method", r.Method,
+			"route", route,
+			"status", status,
+			"bytes", sw.bytes,
+			"duration_ms", time.Since(start).Milliseconds(),
+		)
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+	bytes  int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(p []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	n, err := w.ResponseWriter.Write(p)
+	w.bytes += n
+	return n, err
+}
+
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	h, ok := w.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, errors.New("gateway: response writer does not support hijacking")
+	}
+	conn, rw, err := h.Hijack()
+	if err == nil {
+		w.status = http.StatusSwitchingProtocols
+	}
+	return conn, rw, err
+}
+
+func (g *Gateway) handleGuest(w http.ResponseWriter, r *http.Request) {
+	guest, err := g.tokens.IssueGuest()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, guest)
+}
+
+func (g *Gateway) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := g.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	var req lobby.CreateRoomRequest
+	if err := decodeJSON(r, g.opts.MaxBodyBytes, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	req.CreatorID = playerID
+	if key := strings.TrimSpace(r.Header.Get("Idempotency-Key")); key != "" {
+		req.IdempotencyKey = key
+	}
+	info, err := g.backend.CreateRoom(r.Context(), req)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, info)
+}
+
+func (g *Gateway) handleListRooms(w http.ResponseWriter, r *http.Request) {
+	if _, ok := g.authenticate(w, r, false); !ok {
+		return
+	}
+	rooms, err := g.backend.ListRooms(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if rooms == nil {
+		rooms = []lobby.RoomInfo{}
+	}
+	writeJSON(w, http.StatusOK, rooms)
+}
+
+func (g *Gateway) handleGetRoom(w http.ResponseWriter, r *http.Request) {
+	if _, ok := g.authenticate(w, r, false); !ok {
+		return
+	}
+	info, err := g.backend.GetRoom(r.Context(), r.PathValue("roomID"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, info)
+}
+
+func (g *Gateway) handleJoinRoom(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := g.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	info, err := g.backend.JoinRoom(r.Context(), lobby.JoinRequest{
+		RoomID:   r.PathValue("roomID"),
+		PlayerID: playerID,
+	})
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, info)
+}
+
+func (g *Gateway) handleCloseRoom(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := g.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	if err := g.backend.CloseRoom(r.Context(), r.PathValue("roomID"), playerID); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (g *Gateway) handleView(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := g.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	handle, err := g.requireRoom(r.Context(), r.PathValue("roomID"), playerID)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	view, err := handle.View(r.Context(), playerID)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+type eventsResponse struct {
+	Events    []room.Event `json:"events"`
+	LatestSeq uint64       `json:"latest_seq"`
+}
+
+func (g *Gateway) handleEvents(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := g.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	after, err := parseAfter(r.URL.Query().Get("after"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	handle, err := g.requireRoom(r.Context(), r.PathValue("roomID"), playerID)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	events, err := handle.EventsSince(r.Context(), after)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if events == nil {
+		events = []room.Event{}
+	}
+	status, err := handle.Status(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, eventsResponse{Events: events, LatestSeq: status.LatestSeq})
+}
+
+type actionBody struct {
+	ClientMsgID string `json:"client_msg_id,omitempty"`
+	ActionRequest
+}
+
+type actionResponse struct {
+	Event        room.Event `json:"event"`
+	Seq          uint64     `json:"seq"`
+	Deduplicated bool       `json:"deduplicated,omitempty"`
+}
+
+func (g *Gateway) handleAction(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := g.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	var body actionBody
+	if err := decodeJSON(r, g.opts.MaxBodyBytes, &body); err != nil {
+		writeErr(w, err)
+		return
+	}
+	callbackID := strings.TrimSpace(body.ClientMsgID)
+	if key := strings.TrimSpace(r.Header.Get("Idempotency-Key")); key != "" {
+		callbackID = key
+	}
+	roomID := r.PathValue("roomID")
+	handle, err := g.requireRoom(r.Context(), roomID, playerID)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if callbackID != "" {
+		if ev, hit := g.dedup.Get(roomID, playerID, callbackID); hit {
+			writeJSON(w, http.StatusOK, actionResponse{Event: ev, Seq: ev.Seq, Deduplicated: true})
+			return
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), g.opts.ActionTimeout)
+	defer cancel()
+	ev, err := handle.Submit(ctx, engine.Action{
+		ActorID:  playerID,
+		Type:     body.Type,
+		TargetID: body.TargetID,
+	})
+	if err != nil {
+		g.metrics.actionsErr.Add(1)
+		writeErr(w, err)
+		return
+	}
+	g.dedup.Put(roomID, playerID, callbackID, ev)
+	g.metrics.actionsOK.Add(1)
+	writeJSON(w, http.StatusOK, actionResponse{Event: ev, Seq: ev.Seq})
+}
+
+func (g *Gateway) handleAdvance(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := g.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	handle, err := g.requireRoom(r.Context(), r.PathValue("roomID"), playerID)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), g.opts.ActionTimeout)
+	defer cancel()
+	events, err := handle.Advance(ctx)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if events == nil {
+		events = []room.Event{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": events})
+}
+
+// authenticate verifies the bearer token (or ?token= for WS) and applies the
+// per-player rate limit.
+func (g *Gateway) authenticate(w http.ResponseWriter, r *http.Request, allowQuery bool) (string, bool) {
+	playerID, err := g.authenticatePlayer(r, allowQuery)
+	if err != nil {
+		writeErr(w, err)
+		return "", false
+	}
+	if !g.limiter.Allow(playerID) {
+		g.metrics.rateLimited.Add(1)
+		writeErr(w, ErrRateLimited)
+		return "", false
+	}
+	return playerID, true
+}
+
+func (g *Gateway) authenticatePlayer(r *http.Request, allowQuery bool) (string, error) {
+	token := ""
+	if auth := r.Header.Get("Authorization"); auth != "" {
+		const prefix = "Bearer "
+		if len(auth) > len(prefix) && strings.EqualFold(auth[:len(prefix)], prefix) {
+			token = strings.TrimSpace(auth[len(prefix):])
+		} else {
+			return "", ErrUnauthorized
+		}
+	} else if allowQuery {
+		token = strings.TrimSpace(r.URL.Query().Get("token"))
+	}
+	if token == "" {
+		return "", ErrUnauthorized
+	}
+	return g.tokens.Verify(token)
+}
+
+func (g *Gateway) requireRoom(ctx context.Context, roomID, playerID string) (lobby.RoomHandle, error) {
+	if roomID == "" {
+		return nil, fmt.Errorf("%w: room id is required", lobby.ErrInvalidRequest)
+	}
+	if _, err := g.backend.JoinRoom(ctx, lobby.JoinRequest{RoomID: roomID, PlayerID: playerID}); err != nil {
+		return nil, err
+	}
+	handle, ok := g.backend.Lookup(roomID)
+	if !ok {
+		return nil, lobby.ErrRoomNotFound
+	}
+	return handle, nil
+}
+
+func parseAfter(raw string) (uint64, error) {
+	if raw == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%w: invalid after cursor", lobby.ErrInvalidRequest)
+	}
+	return n, nil
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, err error) {
+	status, body := classifyError(err)
+	writeJSON(w, status, ErrorResponse{Error: body})
+}
+
+func decodeJSON(r *http.Request, maxBytes int64, dst any) error {
+	if r.Body == nil {
+		return fmt.Errorf("%w: empty request body", lobby.ErrInvalidRequest)
+	}
+	if r.ContentLength > maxBytes {
+		return fmt.Errorf("%w: request body too large", lobby.ErrInvalidRequest)
+	}
+	limited := io.LimitReader(r.Body, maxBytes+1)
+	data, err := io.ReadAll(limited)
+	if err != nil {
+		return fmt.Errorf("%w: read body: %v", lobby.ErrInvalidRequest, err)
+	}
+	if int64(len(data)) > maxBytes {
+		return fmt.Errorf("%w: request body too large", lobby.ErrInvalidRequest)
+	}
+	if len(strings.TrimSpace(string(data))) == 0 {
+		return fmt.Errorf("%w: empty request body", lobby.ErrInvalidRequest)
+	}
+	dec := json.NewDecoder(strings.NewReader(string(data)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return fmt.Errorf("%w: invalid json: %v", lobby.ErrInvalidRequest, err)
+	}
+	return nil
+}

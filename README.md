@@ -13,6 +13,12 @@
 **M1 已完成**：单写者房间 actor（有界 Inbox + 定时器 + panic 隔离）、事件流
 （seq / checkpoint / 补发 / 重建）、发牌器接入保底与身份偏好权重，单进程驱动完整对局。
 
+**M2 已完成（竖切片）**：Lobby/Router 契约层 + 进程内管理器（幂等建房、成员校验、列表/关房）、
+房间每次权威提交同步落库（内存 / PostgreSQL Store，事件 + checkpoint + 绝对 deadline 原子提交）、
+进程重启后按 PG 恢复房间并补齐 seq/状态/阶段定时器、HTTP + WebSocket 单一协议接入
+（游客 HMAC token、按玩家令牌桶限流、动作幂等去重、WS 重连 `after` 补发）、
+结构化日志 + `/metrics`、优雅退出。当前为单进程路由实现，接口层已为后续多副本路由留出边界。
+
 ```
 internal/
 ├── engine/                 游戏无关的权威状态模型与 RuleSet 契约
@@ -24,10 +30,25 @@ internal/
 │   ├── vote.go             共享投票统计 TallyChoices（多数生效 / 平票识别）
 │   ├── deal.go             共享发牌器 DealRoles + DealSummary + Pity 连败计数助手
 │   └── snapshot.go         可选 Snapshotter 接口（checkpoint 快照契约）
-├── room/                   单写者房间 actor 与事件流
-│   ├── types.go            Options / Event / History / Status / 哨兵错误
-│   ├── room.go             单 goroutine 拥有 State：数据/控制面分离、定时器、panic 隔离
+├── room/                   单写者房间 actor 与事件流 + 持久化恢复边界
+│   ├── types.go            Options / Event / History / Status / Durability / RoomRecord
+│   ├── room.go             单 goroutine 拥有 State：数据/控制面分离、定时器、panic 隔离、提交/回滚/Resume
 │   └── log.go              追加式事件日志：seq、checkpoint、补发、RestoreFromHistory
+├── lobby/                  Lobby / Router / Store 契约 + 进程内房间管理器
+│   ├── contracts.go        建房/进房/查询/关房契约、RoomHandle、RoomInfo（不含角色）
+│   └── manager.go          幂等建房、成员校验、房间注册/路由、Recover 与优雅 Shutdown
+├── store/                  持久化实现（同一 Store 契约）
+│   ├── memory.go           内存 Store（测试 / 本地无 PG）
+│   ├── pg.go               PostgreSQL Store：rooms / room_events / room_checkpoints 原子提交与恢复
+│   └── migrations/         迁移 SQL（go:embed，启动可幂等执行）
+├── gateway/                HTTP + WebSocket 接入层
+│   ├── auth.go             游客令牌（HMAC-SHA256）与按玩家令牌桶限流
+│   ├── gateway.go          REST 路由、鉴权、错误映射、请求日志与 metrics
+│   ├── ws.go               WS 命令/事件帧、welcome、after 补发、轮询推送
+│   ├── protocol.go         线协议 DTO 与稳定错误码
+│   ├── dedup.go            client_msg_id / Idempotency-Key 动作去重
+│   └── metrics.go          /metrics 最小指标集
+├── cmd/server/             服务入口：PG 迁移/恢复、HTTP 服务、SIGTERM 优雅退出
 └── ruleset/
     ├── killer3/            杀手 3.0
     │   ├── killer3.go      角色/阵营/阶段/动作常量、Preset9/12/16
@@ -52,7 +73,59 @@ internal/
 ```bash
 go vet ./...
 go test ./... -race -count=1
+
+# 本地无 PG（内存 Store，重启不保留状态）
+go run ./cmd/server
+
+# 生产/PG 模式（启动自动执行迁移）
+DATABASE_URL='postgres://user:pass@localhost:5432/felix?sslmode=disable' \
+SESSION_SECRET='change-me-to-a-long-random-secret' \
+go run ./cmd/server
+
+# PG 集成测试（可选）
+TEST_DATABASE_URL='postgres://user:pass@localhost:5432/felix_test?sslmode=disable' \
+go test ./internal/store ./internal/lobby -race -count=1
 ```
+
+常用环境变量：`HTTP_ADDR`（`:8080`）、`DATABASE_URL`、`SESSION_SECRET`、`SESSION_TTL`（`24h`）、
+`RATE_RPS`（`10`，<=0 关闭）、`RATE_BURST`（`20`）、`PHASE_DURATION`（`0` 关闭自动推进）、
+`CHECKPOINT_EVERY`（`16`）、`INBOX_SIZE`（`64`）、`PERSIST_TIMEOUT`（`5s`）、
+`WS_POLL_INTERVAL`（`100ms`）、`SHUTDOWN_TIMEOUT`（`10s`）。
+
+## M2 HTTP / WS 协议速览
+
+| 方法与路径 | 说明 |
+|---|---|
+| `POST /api/v1/auth/guest` | 发放游客 `player_id` + HMAC token（后续请求 `Authorization: Bearer <token>`；WS 可用 `?token=`） |
+| `POST /api/v1/rooms` | 建房，body：`rule_set`、`players`、可选 `seed/settings/options/hints`；`Idempotency-Key` 头或 body 键幂等 |
+| `GET /api/v1/rooms` / `GET /api/v1/rooms/{id}` | 房间列表 / 公开信息（仅存活与序号，无角色） |
+| `POST /api/v1/rooms/{id}/join` | 成员校验并返回房间信息（座位在创建时固定） |
+| `DELETE /api/v1/rooms/{id}` | 成员关房（关闭 actor + 标记 closed） |
+| `GET /api/v1/rooms/{id}/view` | 当前 token 玩家的视角投影（服务端计算，不泄露他人角色） |
+| `POST /api/v1/rooms/{id}/actions` | 提交动作 `{client_msg_id?, type, target_id?}`，actor 始终取 token 玩家；成功返回 `{event, seq}` |
+| `POST /api/v1/rooms/{id}/advance` | 手动推进阶段（`PHASE_DURATION=0` 的演示/测试场景） |
+| `GET /api/v1/rooms/{id}/events?after=N` | 增量事件回填（`events` + `latest_seq`） |
+| `GET /api/v1/rooms/{id}/ws?token=&after=N` | WebSocket：`welcome` → 补发/推送 `events`；客户端发 `{"type":"action","client_msg_id":"x","action":{...}}` / `advance` / `resync` / `ping` |
+
+- 错误统一为 `{"error":{"code":"...","message":"..."}}`，稳定码包括 `wrong_phase`、`forbidden`、
+  `not_member`、`room_not_found`、`rate_limited`、`inbox_full`、`persistence_failed`、`idempotency_conflict` 等。
+- 动作幂等：`client_msg_id`（REST 也可用 `Idempotency-Key` 头）在进程内 TTL 去重（默认 10 分钟）。
+- 运维：`GET /healthz`、`GET /metrics`（`felix_http_requests_total`、`felix_ws_connections`、
+  `felix_rate_limited_total`、`felix_room_actions_total`），JSON 结构化访问日志。
+
+## M2 持久化与恢复语义
+
+- `rooms`（房间元数据 + 幂等建房键 + 当前 phase/round/winner/绝对 `deadline`/latest_seq）、
+  `room_events`（seq 主键）、`room_checkpoints`（快照）。
+- 每个权威动作/阶段推进在回复调用方之前同步提交一个 `room.Commit` 事务：`rooms` 状态 +
+  新事件 + 可选 checkpoint 原子落库；提交失败回滚内存状态并返回 `persistence_failed`，
+  当前命令不生效（KV/actor 可安全重试）。
+- 重启：`lobby.Manager.Recover` 列出未关闭房间 → 读取事件/checkpoint/记录 →
+  `room.Resume` 以「最新 checkpoint + 后缀事件」恢复状态，保留持久化的绝对 `deadline`
+  （已过期则立即触发推进），seq 从恢复位置继续递增；`SIGTERM` 先停 HTTP 再关闭 actor。
+- 当前动作幂等去重为进程内缓存；跨重启的动作级幂等将在后续把 key 写入事件/事务时补齐。
+- 多副本路由/租约尚未实现：`Lobby`/`Router`/`RoomHandle` 契约已独立，后续可在不改协议与
+  RuleSet 的前提下替换为 PG 目录 + owner 路由。
 
 ## RuleSet 契约
 
@@ -130,4 +203,5 @@ type RuleSet interface {
 
 ## 下一步
 
-M2（按既定里程碑计划继续）。
+M3：AI Agent 主线（受控工具调用/护栏、身份分配与审批、Agent 决策接入房间动作面），
+并按里程碑计划补轻量压测与 pprof 基线记录。
