@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -126,8 +127,8 @@ func TestRoom_DurableCommitAndResume(t *testing.T) {
 	if got := viewByID(afterView, civs[0]).Alive; got {
 		t.Fatalf("resumed view lost the night victim death")
 	}
-	if viewByID(beforeView, civs[0]).Alive == viewByID(afterView, civs[0]).Alive {
-		t.Fatalf("resumed view diverged from original")
+	if !reflect.DeepEqual(beforeView, afterView) {
+		t.Fatalf("resumed view diverged from original:\nbefore=%+v\nafter=%+v", beforeView, afterView)
 	}
 	// Continue from the resumed actor: seq continues at 4 and commits durably.
 	if _, err := resumed.Advance(ctx); err != nil {

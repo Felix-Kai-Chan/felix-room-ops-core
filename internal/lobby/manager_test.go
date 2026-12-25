@@ -100,7 +100,7 @@ func TestManager_CreateJoinIdempotencyAndClose(t *testing.T) {
 	if _, err := m.CreateRoom(ctx, lobby.CreateRoomRequest{
 		CreatorID:      "p0",
 		RuleSet:        killer3.Name,
-		Players:        []string{"p9", "p1", "p2", "p3"},
+		Players:        []string{"p0", "p1", "p2", "p9"},
 		Seed:           int64Ptr(2),
 		Settings:       killerSettings(),
 		IdempotencyKey: "create-key-1",
@@ -142,8 +142,8 @@ func TestManager_CreateJoinIdempotencyAndClose(t *testing.T) {
 	if _, err := m.CreateRoom(ctx, lobby.CreateRoomRequest{
 		CreatorID: "p0",
 		RuleSet:   killer3.Name,
-		Players:   []string{"p0", "p1", "p2", "p3"},
-		Settings:  map[string]int{"bogus": 1},
+		Players:   []string{"p0"},
+		Settings:  killerSettings(),
 	}); !errors.Is(err, engine.ErrInvalidConfig) {
 		t.Fatalf("invalid config error = %v, want ErrInvalidConfig", err)
 	}

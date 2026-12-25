@@ -302,6 +302,12 @@ func (m *Manager) GetRoom(ctx context.Context, roomID string) (RoomInfo, error) 
 
 // ListRooms returns public info for all live rooms ordered by room id.
 func (m *Manager) ListRooms(ctx context.Context) ([]RoomInfo, error) {
+	m.mu.Lock()
+	closed := m.closed
+	m.mu.Unlock()
+	if closed {
+		return nil, ErrClosed
+	}
 	stored, err := m.store.ListRooms(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("lobby: list rooms: %w", err)
