@@ -19,6 +19,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"felix-room-ops-core/internal/agent"
 	"felix-room-ops-core/internal/engine"
 	"felix-room-ops-core/internal/lobby"
 	"felix-room-ops-core/internal/room"
@@ -41,6 +42,8 @@ type Options struct {
 	// SharedLimiter, when set, enforces per-player rate limits across replicas
 	// (e.g. PostgreSQL-backed). Errors fall back to the in-process limiter.
 	SharedLimiter SharedRateLimiter
+	// Agent, when set, exposes the M4 agent run/approval/audit API.
+	Agent *agent.Service
 }
 
 // SharedRateLimiter is a cluster-wide token bucket implementation.
@@ -58,6 +61,7 @@ type Gateway struct {
 	metrics *metrics
 	logger  *slog.Logger
 	upgrade websocket.Upgrader
+	agent   *agent.Service
 }
 
 func New(backend lobby.Backend, opts Options) (*Gateway, error) {
@@ -94,6 +98,7 @@ func New(backend lobby.Backend, opts Options) (*Gateway, error) {
 		dedup:   newActionDedup(opts.DedupTTL, opts.Now),
 		metrics: newMetrics(),
 		logger:  opts.Logger,
+		agent:   opts.Agent,
 	}
 	g.upgrade = websocket.Upgrader{
 		ReadBufferSize:  4096,
@@ -129,6 +134,15 @@ func (g *Gateway) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/rooms/{roomID}/actions", g.roomRoute(g.handleAction))
 	mux.HandleFunc("POST /api/v1/rooms/{roomID}/advance", g.roomRoute(g.handleAdvance))
 	mux.HandleFunc("GET /api/v1/rooms/{roomID}/ws", g.roomRoute(g.handleWS))
+	mux.HandleFunc("GET /api/v1/agent/tools", g.handleAgentTools)
+	mux.HandleFunc("GET /api/v1/agent/stats", g.handleAgentStats)
+	mux.HandleFunc("GET /api/v1/agent/prompts", g.handleAgentPrompts)
+	mux.HandleFunc("POST /api/v1/rooms/{roomID}/agent/runs", g.roomRoute(g.handleAgentCreateRun))
+	mux.HandleFunc("GET /api/v1/rooms/{roomID}/agent/runs", g.roomRoute(g.handleAgentListRuns))
+	mux.HandleFunc("GET /api/v1/rooms/{roomID}/agent/runs/{runID}", g.roomRoute(g.handleAgentGetRun))
+	mux.HandleFunc("POST /api/v1/rooms/{roomID}/agent/runs/{runID}/decision", g.roomRoute(g.handleAgentDecision))
+	mux.HandleFunc("GET /api/v1/rooms/{roomID}/agent/audit", g.roomRoute(g.handleAgentAudit))
+	mux.HandleFunc("PUT /api/v1/rooms/{roomID}/agent/policy", g.roomRoute(g.handleAgentPolicy))
 	return g.observe(mux)
 }
 

@@ -44,7 +44,7 @@ type result struct {
 }
 
 func main() {
-	base := flag.String("base", "http://127.0.0.1:8080", "server base URL")
+	base := flag.String("base", "http://127.0.0.1:10000", "server base URL")
 	rooms := flag.Int("rooms", 3, "number of rooms to create")
 	players := flag.Int("players", 12, "seats per room")
 	duration := flag.Duration("duration", 10*time.Second, "load duration")

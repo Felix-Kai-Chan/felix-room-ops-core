@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"felix-room-ops-core/internal/agent"
 	"felix-room-ops-core/internal/engine"
 	"felix-room-ops-core/internal/lobby"
 	"felix-room-ops-core/internal/room"
@@ -60,6 +61,22 @@ func classifyError(err error) (int, APIError) {
 		return http.StatusTooManyRequests, APIError{Code: "rate_limited", Message: "too many requests"}
 	case errors.Is(err, lobby.ErrRoomNotFound):
 		return http.StatusNotFound, APIError{Code: "room_not_found", Message: "room not found"}
+	case errors.Is(err, agent.ErrRunNotFound):
+		return http.StatusNotFound, APIError{Code: "agent_run_not_found", Message: "agent run not found"}
+	case errors.Is(err, agent.ErrRunNotPending):
+		return http.StatusConflict, APIError{Code: "agent_run_not_pending", Message: "agent run is not awaiting approval"}
+	case errors.Is(err, agent.ErrRunExpired):
+		return http.StatusGone, APIError{Code: "agent_run_expired", Message: "agent approval window expired"}
+	case errors.Is(err, agent.ErrNotRunOwner):
+		return http.StatusForbidden, APIError{Code: "agent_not_owner", Message: "only the run owner can decide"}
+	case errors.Is(err, agent.ErrRateLimited):
+		return http.StatusTooManyRequests, APIError{Code: "agent_rate_limited", Message: "too many agent runs"}
+	case errors.Is(err, agent.ErrToolNotAllowed):
+		return http.StatusForbidden, APIError{Code: "tool_not_allowed", Message: "agent tool is not whitelisted"}
+	case errors.Is(err, agent.ErrInvalidToolArgs):
+		return http.StatusUnprocessableEntity, APIError{Code: "invalid_tool_args", Message: err.Error()}
+	case errors.Is(err, agent.ErrInvalidRequest):
+		return http.StatusBadRequest, APIError{Code: "agent_invalid_request", Message: err.Error()}
 	case errors.Is(err, lobby.ErrNotMember):
 		return http.StatusForbidden, APIError{Code: "not_member", Message: "player is not a member of the room"}
 	case errors.Is(err, lobby.ErrIdempotencyConflict):

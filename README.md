@@ -31,9 +31,15 @@
 `route_unavailable` 自动重试，WS 断线后指数退避自动重连并补发，9 人局预设同步为
 2 杀手 / 2 警察 / 1 医生 / 4 平民。
 
+**M4 已完成（AI Agent 旁路层）**：`internal/agent` 提供只读工具白名单 + JSON schema 参数校验、
+dry-run 草案、人工审批 API、run/审批/审计记录；Agent 玩家动作通过 `SubmitAction` 的幂等路径执行。
+支持 `delegate`（托管玩家，`abstain` / `follow` 超时降级）、`ops_agent`（告警解释 + dry-run 配置建议）、
+`review_coach`（只读复盘）。LLM 工程包含版本化 prompt、限流、重试、失败降级到确定性 rule planner、
+token/成本/质量指标；前端 Ops 面板已接入真实 `/agent/*` API。
+
 **前端控制台已启动（M3 并行）**：`web/` 暗黑控制台（Vite + React + Tailwind + shadcn/ui 风格），
 覆盖建房 / 独立游客视角切换 / Public·Mafia·Police 事件流 / WS 断线重连 seq 补发，
-以及 Ops Agent 工具链与 dry-run 审批的 M4 预览界面。
+以及真实 Agent 工具链 trace、dry-run 草案与人工审批。
 
 ```
 internal/
@@ -59,9 +65,17 @@ internal/
 │   ├── pg.go               PostgreSQL Store：rooms / room_events / room_checkpoints 原子提交与恢复
 │   ├── pg_lease.go         PG 租约、fencing、action_keys 与共享限流
 │   └── migrations/         迁移 SQL（0001 基础表，0002 room_owners/action_keys/rate_limit_buckets）
+├── agent/                   M4 AI Agent 旁路层（工具/草案/审批/审计/LLM 工程）
+│   ├── service.go           只读工具预取、run 生命周期、审批执行与审计
+│   ├── tools.go             工具白名单 + JSON schema 参数校验
+│   ├── planner.go           确定性 rule planner、fallback 与 LLM 输出解析
+│   ├── llm.go               OpenAI-compatible client、重试、token 桶
+│   ├── prompt.go            版本化 prompt registry 与渲染
+│   └── store.go             run/审计/委托策略存储（内存默认，可换 PG）
 ├── gateway/                HTTP + WebSocket 接入层
 │   ├── auth.go             游客令牌（HMAC-SHA256）与按玩家令牌桶限流
 │   ├── gateway.go          REST 路由、鉴权、错误映射、请求日志与 metrics
+│   ├── agent.go            /api/v1/.../agent/* 与 /api/v1/agent/* 接口
 │   ├── ws.go               WS 命令/事件帧、welcome、after 补发、轮询推送
 │   ├── protocol.go         线协议 DTO 与稳定错误码
 │   ├── dedup.go            client_msg_id / Idempotency-Key 动作去重
@@ -113,7 +127,7 @@ go test ./... -race -count=1
 
 # Docker Compose：PostgreSQL 18 + server（PG 映射到宿主 5433，避免占用本机 5432）
 docker compose up --build
-curl -s http://localhost:8080/healthz
+curl -s http://localhost:10000/healthz
 
 # 在容器内跑全量测试（-race，含 PG 集成测试）
 docker compose --profile test run --rm store-test
@@ -128,29 +142,30 @@ docker compose --profile test run --rm store-test
 ```bash
 cd web
 npm install
-npm run dev        # http://127.0.0.1:5173，代理 /api 与 WS 到 :8080
+npm run dev        # http://127.0.0.1:5175，代理 /api 与 WS 到 :10000
 ```
 
-- 默认代理 `http://127.0.0.1:8080`，可用 `VITE_API_PROXY` 覆盖。
+- 默认代理 `http://127.0.0.1:10000`，可用 `VITE_API_PROXY` 覆盖。
 - 点“创建演示房间”：前端自动申请 N 个游客身份（每座位独立 token）并建房；左栏切换
   S1–S12 视角即可核对视角隔离（自己的身份 / 同阵营队友可见，其余显示“身份隐藏”）。
 - 事件流只切 `Public` / `Mafia` / `Police` 三个通道，每条事件带 seq 与到达时间。点“模拟断线”后
   用 REST 推进阶段或提交动作制造 seq 缺口，再点“重连并补发 N 条”，缺失事件会以琥珀色
   “补发”标记插入流中（对应 WS `after` 游标补发）。
-- 右栏 Ops Agent：点击“运行巡检”播放工具调用链，`Approve & Execute` / `Reject` 演示审批闭环
-  （M4 接入真实 Agent 后替换为真实工具与审批 API）。
+- 右栏 Agent Bypass：真实调用 `POST /agent/runs` 生成工具 trace 与 dry-run 草案，
+  `Approve & Execute` / `Reject` 调用真实审批 API；托管玩家审批通过后通过 `SubmitAction` 幂等写入，
+  审计记录包含 actor / viewer / scenario / prompt 版本。
 - 会话保存在 localStorage：刷新页面会按原房间、原视角恢复，并重新连 WS 补发事件。
 - 多副本切换：WS 异常断开后前端指数退避自动重连（最多 6 次），重连时携带 `after` 游标补发；
   REST 遇到 `lease_lost` / `route_forward_failed` / `route_unavailable` 自动重试（动作/建房沿用幂等键）。
 - 前端质量命令：`npm run typecheck` / `npm test` / `npm run build`（CI 已包含）。
 
-常用环境变量：`HTTP_ADDR`（`:8080`）、`DATABASE_URL`、`SESSION_SECRET`、`SESSION_TTL`（`24h`）、
+常用环境变量：`HTTP_ADDR`（`:10000`）、`DATABASE_URL`、`SESSION_SECRET`、`SESSION_TTL`（`24h`）、
 `RATE_RPS`（`10`，<=0 关闭）、`RATE_BURST`（`20`）、`PHASE_DURATION`（`0` 关闭自动推进）、
 `CHECKPOINT_EVERY`（`16`）、`INBOX_SIZE`（`64`）、`PERSIST_TIMEOUT`（`5s`）、
 `WS_POLL_INTERVAL`（`100ms`）、`SHUTDOWN_TIMEOUT`（`10s`）。
 多副本额外使用：`INSTANCE_ID`（默认 hostname）、`INSTANCE_ENDPOINT`（其他实例可访问的本节点 URL）、
 `LEASE_TTL`（`10s`）、`LEASE_RENEW`（`3s`）。`docker compose up --build` 默认启动
-`server`（:8080）与 `server-b`（:8081）共享同一 PG；对任一实例访问都会转发到该房间 owner。
+`server`（:10000）与 `server-b`（:10001）共享同一 PG；对任一实例访问都会转发到该房间 owner。
 `PPROF_ADDR`（如 `127.0.0.1:6060`，默认关闭）启动独立管理端口，暴露 `/debug/pprof/*` 与 `/healthz`。
 
 ## M3.5 压测、pprof 与故障演练
@@ -161,7 +176,7 @@ DATABASE_URL='postgres://user:pass@127.0.0.1:5432/felix?sslmode=disable' \
 RATE_RPS=0 PPROF_ADDR='127.0.0.1:6060' go run ./cmd/server
 
 # 2) 轻量压测：读 view/events + 少量 advance，输出 RPS 与 p50/p95/p99
-DURATION=8s ROOMS=2 PLAYERS=12 CONCURRENCY=16 ./scripts/m3-load.sh http://127.0.0.1:8080
+DURATION=8s ROOMS=2 PLAYERS=12 CONCURRENCY=16 ./scripts/m3-load.sh http://127.0.0.1:10000
 
 # 3) 故障演练：租约接管、fencing、跨实例幂等、REST/WS owner 转发、inbox 背压
 TEST_DATABASE_URL='postgres://user:pass@127.0.0.1:5432/felix_test?sslmode=disable' \
@@ -175,6 +190,36 @@ curl -s http://127.0.0.1:6060/debug/pprof/heap?debug=1 | head
 本机基线（M3.5 代码、单机 PG、`RATE_RPS=0`、2 房间 × 12 人、16 goroutine、8s）：
 `requests=25730, rps≈3216, errors=0, p50≈1.96ms, p95≈13.6ms, p99≈55.0ms`。
 保留默认 `RATE_RPS=10` 时压测会快速出现 `429`，这是每玩家共享限流桶的预期行为。
+
+## M4 Agent API 与 LLM 配置
+
+所有 Agent 接口沿用游客 Bearer token；房间级接口会校验成员资格，只有 run owner 能审批。
+
+| 方法与路径 | 说明 |
+|---|---|
+| `GET /api/v1/agent/tools` | 工具白名单与 input schema |
+| `GET /api/v1/agent/stats` | run / approval / tool / token / degraded 指标 |
+| `GET /api/v1/agent/prompts` | prompt 版本列表 |
+| `POST /api/v1/rooms/{roomID}/agent/runs` | 创建 run：`scenario=delegate\|ops_agent\|review_coach` |
+| `GET /api/v1/rooms/{roomID}/agent/runs` | 最近 run 列表 |
+| `GET /api/v1/rooms/{roomID}/agent/runs/{runID}` | run 详情与工具 trace |
+| `POST /api/v1/rooms/{roomID}/agent/runs/{runID}/decision` | `{"kind":"approve\|reject","note":"..."}` |
+| `GET /api/v1/rooms/{roomID}/agent/audit` | 审批/执行/降级审计 |
+| `PUT /api/v1/rooms/{roomID}/agent/policy` | 委托 fallback 策略（`abstain` / `follow`） |
+
+Agent 默认使用确定性 rule planner，不依赖外网。启用真实 LLM 时设置：
+
+```bash
+AGENT_LLM_BASE_URL='https://api.openai.com/v1'
+AGENT_LLM_API_KEY='...'
+AGENT_LLM_MODEL='gpt-4o-mini'       # 默认
+AGENT_RATE_RPS='2'                 # 每玩家 Agent run 限流
+AGENT_TIMEOUT='15s'
+AGENT_RUN_TTL='10m'                # 审批窗口
+```
+
+LLM 失败会重试并自动降级到 rule planner，run 上标记 `degraded=true`；`ops_agent` 的配置建议始终是
+dry-run，不会修改运行中的进程。
 
 工程基线：GitHub Actions（`.github/workflows/ci.yml`）在 push / PR 时执行 `gofmt` 校验、
 `go vet`、带 PostgreSQL 18 service 的 `go test ./... -race -count=1`、`go build`，
@@ -295,10 +340,10 @@ type RuleSet interface {
 
 ## 下一步
 
-后续里程碑（M4 起）：
+后续里程碑（M4 已完成，下一步 M5）：
 
-1. **M4 AI Agent 旁路层**：Agent 作为玩家接入房间动作面（超时托管/降级）；工具调用白名单、
+1. **M4 AI Agent 旁路层（已完成）**：Agent 作为玩家接入房间动作面（超时托管/降级）；工具调用白名单、
    审批、审计与护栏；复盘教练 / Ops Agent 场景落地；LLM 限流、重试、成本与质量观测。
-2. **M5 生产加固**：完整 Prometheus 指标 / tracing / 告警；登录鉴权升级与密钥管理；迁移管理、
-   备份恢复；soak 测试、发布流水线与故障演练。
+2. **M5 生产加固（下一步）**：完整 Prometheus 指标 / tracing / 告警；登录鉴权升级与密钥管理；迁移管理、
+   备份恢复；soak 测试、发布流水线与故障演练；K8s Deployment/Service/Ingress/HPA 与 PG 迁移 Job。
 3. **M6 玩法与业务扩展**：新 RuleSet 插件接入验证；商城 / 经济 / 广告 / 赛事等运营能力竖切片。

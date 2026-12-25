@@ -22,7 +22,7 @@ services:
       db:
         condition: service_healthy
     environment: &server-env
-      HTTP_ADDR: ":8080"
+      HTTP_ADDR: ":10000"
       DATABASE_URL: "postgres://felix:felix@db:5432/felix?sslmode=disable"
       SESSION_SECRET: "${SESSION_SECRET:-dev-insecure-secret-change-me}"
       SESSION_TTL: "${SESSION_TTL:-24h}"
@@ -35,15 +35,22 @@ services:
       WS_POLL_INTERVAL: "${WS_POLL_INTERVAL:-100ms}"
       SHUTDOWN_TIMEOUT: "${SHUTDOWN_TIMEOUT:-10s}"
       INSTANCE_ID: "${INSTANCE_ID:-server-a}"
-      INSTANCE_ENDPOINT: "http://server:8080"
+      INSTANCE_ENDPOINT: "http://server:10000"
       LEASE_TTL: "${LEASE_TTL:-10s}"
       LEASE_RENEW: "${LEASE_RENEW:-3s}"
       PPROF_ADDR: "${PPROF_ADDR:-:6060}"
+      AGENT_RATE_RPS: "${AGENT_RATE_RPS:-2}"
+      AGENT_RATE_BURST: "${AGENT_RATE_BURST:-4}"
+      AGENT_TIMEOUT: "${AGENT_TIMEOUT:-15s}"
+      AGENT_RUN_TTL: "${AGENT_RUN_TTL:-10m}"
+      AGENT_LLM_BASE_URL: "${AGENT_LLM_BASE_URL:-}"
+      AGENT_LLM_API_KEY: "${AGENT_LLM_API_KEY:-}"
+      AGENT_LLM_MODEL: "${AGENT_LLM_MODEL:-gpt-4o-mini}"
     ports:
-      - "8080:8080"
+      - "10000:10000"
       - "6060:6060"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:10000/healthz >/dev/null || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -56,12 +63,12 @@ services:
     environment:
       <<: *server-env
       INSTANCE_ID: "${INSTANCE_ID_B:-server-b}"
-      INSTANCE_ENDPOINT: "http://server-b:8080"
+      INSTANCE_ENDPOINT: "http://server-b:10000"
     ports:
-      - "8081:8080"
+      - "10001:10000"
       - "6061:6060"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:10000/healthz >/dev/null || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 10

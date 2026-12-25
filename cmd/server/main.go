@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"felix-room-ops-core/internal/agent"
 	"felix-room-ops-core/internal/engine"
 	"felix-room-ops-core/internal/gateway"
 	"felix-room-ops-core/internal/lobby"
@@ -38,6 +39,17 @@ type config struct {
 	InstanceEndpoint string
 	LeaseTTL         time.Duration
 	LeaseRenew       time.Duration
+
+	AgentRateRPS         float64
+	AgentRateBurst       int
+	AgentTimeout         time.Duration
+	AgentRunTTL          time.Duration
+	AgentLLMBaseURL      string
+	AgentLLMAPIKey       string
+	AgentLLMModel        string
+	AgentLLMTemperature  float64
+	AgentPromptPer1K     float64
+	AgentCompletionPer1K float64
 }
 
 func main() {
@@ -99,6 +111,37 @@ func main() {
 		os.Exit(1)
 	}
 
+	var llmClient agent.LLMClient
+	if cfg.AgentLLMBaseURL != "" && cfg.AgentLLMAPIKey != "" {
+		llmClient = &agent.RetryLLMClient{
+			Client: &agent.OpenAICompatibleClient{
+				BaseURL: cfg.AgentLLMBaseURL,
+				APIKey:  cfg.AgentLLMAPIKey,
+			},
+			MaxAttempts: 2,
+		}
+		logger.Info("agent_llm_ready", "base_url", cfg.AgentLLMBaseURL, "model", cfg.AgentLLMModel)
+	} else {
+		logger.Info("agent_llm_disabled", "reason", "AGENT_LLM_BASE_URL/AGENT_LLM_API_KEY not set; using rule planner")
+	}
+	agentSvc, err := agent.NewService(agent.Options{
+		Backend:         mgr,
+		LLM:             llmClient,
+		Logger:          logger,
+		RunTTL:          cfg.AgentRunTTL,
+		Timeout:         cfg.AgentTimeout,
+		RateRPS:         cfg.AgentRateRPS,
+		RateBurst:       cfg.AgentRateBurst,
+		LLMModel:        cfg.AgentLLMModel,
+		LLMTemperature:  cfg.AgentLLMTemperature,
+		PromptPer1K:     cfg.AgentPromptPer1K,
+		CompletionPer1K: cfg.AgentCompletionPer1K,
+	})
+	if err != nil {
+		logger.Error("agent_init_failed", "error", err)
+		os.Exit(1)
+	}
+
 	gw, err := gateway.New(mgr, gateway.Options{
 		TokenSecret:    cfg.SessionSecret,
 		TokenTTL:       cfg.SessionTTL,
@@ -107,6 +150,7 @@ func main() {
 		WSPollInterval: cfg.WSPollInterval,
 		Logger:         logger,
 		SharedLimiter:  sharedLimiter,
+		Agent:          agentSvc,
 	})
 	if err != nil {
 		logger.Error("gateway_init_failed", "error", err)
@@ -188,7 +232,7 @@ func loadConfig() (config, error) {
 		}
 	}
 	cfg := config{
-		HTTPAddr:         envOr("HTTP_ADDR", ":8080"),
+		HTTPAddr:         envOr("HTTP_ADDR", ":10000"),
 		PprofAddr:        os.Getenv("PPROF_ADDR"),
 		DatabaseURL:      os.Getenv("DATABASE_URL"),
 		SessionSecret:    envOr("SESSION_SECRET", "dev-insecure-secret-change-me"),
@@ -205,6 +249,17 @@ func loadConfig() (config, error) {
 		InstanceEndpoint: os.Getenv("INSTANCE_ENDPOINT"),
 		LeaseTTL:         envDurationOr("LEASE_TTL", 10*time.Second),
 		LeaseRenew:       envDurationOr("LEASE_RENEW", 3*time.Second),
+
+		AgentRateRPS:         envFloatOr("AGENT_RATE_RPS", 2),
+		AgentRateBurst:       envIntOr("AGENT_RATE_BURST", 4),
+		AgentTimeout:         envDurationOr("AGENT_TIMEOUT", 15*time.Second),
+		AgentRunTTL:          envDurationOr("AGENT_RUN_TTL", 10*time.Minute),
+		AgentLLMBaseURL:      os.Getenv("AGENT_LLM_BASE_URL"),
+		AgentLLMAPIKey:       os.Getenv("AGENT_LLM_API_KEY"),
+		AgentLLMModel:        envOr("AGENT_LLM_MODEL", "gpt-4o-mini"),
+		AgentLLMTemperature:  envFloatOr("AGENT_LLM_TEMPERATURE", 0.2),
+		AgentPromptPer1K:     envFloatOr("AGENT_PROMPT_COST_PER_1K", 0.0005),
+		AgentCompletionPer1K: envFloatOr("AGENT_COMPLETION_COST_PER_1K", 0.0015),
 	}
 	return cfg, nil
 }

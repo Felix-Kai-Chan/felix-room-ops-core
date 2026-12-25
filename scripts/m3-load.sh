@@ -3,7 +3,7 @@
 # the server with RATE_RPS=0; keep a realistic rate limit for admission tests.
 set -euo pipefail
 
-BASE="${1:-http://127.0.0.1:8080}"
+BASE="${1:-http://127.0.0.1:10000}"
 ROOMS="${ROOMS:-2}"
 PLAYERS="${PLAYERS:-12}"
 DURATION="${DURATION:-10s}"

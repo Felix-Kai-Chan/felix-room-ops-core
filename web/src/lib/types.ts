@@ -113,3 +113,164 @@ export interface SessionMeta {
 }
 
 export type ConnState = 'offline' | 'connecting' | 'live' | 'reconnecting'
+
+// M4 agent wire types.
+
+export type AgentScenario = 'delegate' | 'ops_agent' | 'review_coach'
+
+export type AgentRunStatus =
+  | 'pending'
+  | 'awaiting_approval'
+  | 'approved'
+  | 'rejected'
+  | 'executed'
+  | 'failed'
+  | 'expired'
+
+export interface AgentToolSpec {
+  name: string
+  description: string
+  input_schema: Record<string, unknown>
+  read_only: boolean
+  category?: string
+}
+
+export interface AgentToolCall {
+  id: string
+  name: string
+  args?: Record<string, unknown>
+  result?: unknown
+  error?: string
+  duration_ms: number
+  at: string
+}
+
+export interface AgentConfigChange {
+  key: string
+  from?: string
+  to: string
+  why?: string
+}
+
+export interface AgentDiffLine {
+  kind: 'ctx' | 'del' | 'add' | string
+  text: string
+}
+
+export interface AgentDraft {
+  id: string
+  kind: 'player_action' | 'config_change' | 'abstain' | 'report' | string
+  summary: string
+  reason?: string
+  action?: Action
+  config_changes?: AgentConfigChange[]
+  diff?: AgentDiffLine[]
+  confidence?: number
+  requires_approval: boolean
+  fallback?: string
+}
+
+export interface AgentDecision {
+  kind: 'approve' | 'reject' | string
+  actor_id: string
+  viewer_id: string
+  note?: string
+  at: string
+}
+
+export interface AgentUsage {
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  cost_usd: number
+  attempts: number
+}
+
+export interface AgentRun {
+  id: string
+  room_id: string
+  player_id: string
+  viewer_id: string
+  scenario: AgentScenario | string
+  mode?: string
+  fallback?: string
+  status: AgentRunStatus | string
+  draft?: AgentDraft
+  decision?: AgentDecision
+  event?: RoomEvent
+  tool_calls?: AgentToolCall[]
+  usage: AgentUsage
+  prompt_version: number
+  model: string
+  degraded?: boolean
+  error?: string
+  created_at: string
+  updated_at: string
+  expires_at?: string
+}
+
+export interface AgentAuditEntry {
+  id: string
+  room_id: string
+  run_id: string
+  actor_id: string
+  viewer_id: string
+  scenario: string
+  action: string
+  draft_kind?: string
+  summary?: string
+  note?: string
+  detail?: Record<string, unknown>
+  at: string
+}
+
+export interface AgentStats {
+  runs: number
+  awaiting_approval: number
+  executed: number
+  rejected: number
+  failed: number
+  degraded: number
+  approvals: number
+  rejections: number
+  tool_calls: number
+  tool_errors: number
+  llm_attempts: number
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  cost_usd: number
+  prompt_version: number
+}
+
+export interface AgentPrompt {
+  scenario: string
+  version: number
+  template: string
+  variables?: string[]
+  created_at: string
+}
+
+export interface CreateAgentRunRequest {
+  scenario: AgentScenario | string
+  subject_id?: string
+  mode?: 'suggest' | 'auto' | string
+  fallback?: 'abstain' | 'follow' | string
+  action_type?: string
+  target_id?: string
+  instruction?: string
+  prompt_version?: number
+}
+
+export interface AgentDecisionRequest {
+  kind: 'approve' | 'reject'
+  note?: string
+}
+
+export interface AgentDelegationPolicy {
+  room_id: string
+  player_id: string
+  enabled: boolean
+  fallback: 'abstain' | 'follow' | string
+  updated_at?: string
+}

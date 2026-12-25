@@ -76,6 +76,8 @@ export default function App() {
             <OpsAgentPanel
               key={session.roomId}
               roomId={session.roomId}
+              token={session.identities[session.activeSeat]?.token ?? ''}
+              viewerId={session.identities[session.activeSeat]?.playerId ?? ''}
               view={session.view}
               events={session.events}
               cursorSeq={session.cursorSeq}
@@ -150,7 +152,7 @@ function Landing({ onStart }: { onStart: () => void }) {
       <div className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-6 py-10">
         <Badge variant="outline" className="w-fit gap-1.5 font-mono text-[10px] tracking-wide text-zinc-400">
           <span className="size-1.5 rounded-full bg-emerald-400" />
-          gateway :8080 · memory / postgres
+          gateway :10000 · memory / postgres
         </Badge>
         <h1 className="mt-4 max-w-2xl text-3xl font-semibold tracking-tight text-zinc-50 sm:text-4xl">
           Room Ops Console
@@ -166,7 +168,7 @@ function Landing({ onStart }: { onStart: () => void }) {
             创建演示房间
             <ArrowRight />
           </Button>
-          <span className="font-mono text-[11px] text-zinc-600">:5173 → 代理 /api + WS → :8080</span>
+          <span className="font-mono text-[11px] text-zinc-600">:5175 → 代理 /api + WS → :10000</span>
         </div>
 
         <div className="mt-10 grid gap-3 sm:grid-cols-3">
@@ -184,11 +186,11 @@ function Landing({ onStart }: { onStart: () => void }) {
         <div className="mt-8 rounded-lg border border-border/80 bg-card/70 p-3 font-mono text-[11px] leading-relaxed text-zinc-500 backdrop-blur-sm">
           <div>
             <span className="text-zinc-300">$</span> go run ./cmd/server{' '}
-            <span className="text-zinc-700"># 后端 :8080</span>
+            <span className="text-zinc-700"># 后端 :10000</span>
           </div>
           <div className="mt-1">
             <span className="text-zinc-300">$</span> cd web && npm install && npm run dev{' '}
-            <span className="text-zinc-700"># 控制台 :5173</span>
+            <span className="text-zinc-700"># 控制台 :5175</span>
           </div>
         </div>
       </div>

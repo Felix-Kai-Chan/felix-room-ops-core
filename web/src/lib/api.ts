@@ -1,6 +1,14 @@
 import type {
   ActionResult,
+  AgentAuditEntry,
+  AgentDecisionRequest,
+  AgentDelegationPolicy,
+  AgentPrompt,
+  AgentRun,
+  AgentStats,
+  AgentToolSpec,
   ApiErrorPayload,
+  CreateAgentRunRequest,
   CreateRoomRequest,
   EventsResponse,
   Guest,
@@ -54,7 +62,7 @@ async function request<T>(path: string, opts: RequestOptions = {}, attempt = 0):
     })
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err)
-    throw new ApiError('network', `无法连接后端（请确认 server 已在 :8080 启动）：${reason}`, 0)
+    throw new ApiError('network', `无法连接后端（请确认 server 已在 :10000 启动）：${reason}`, 0)
   }
 
   if (res.status === 204) return undefined as T
@@ -127,6 +135,67 @@ export function advance(token: string, roomId: string): Promise<{ events: RoomEv
   return request<{ events: RoomEvent[] }>(`/api/v1/rooms/${encodeURIComponent(roomId)}/advance`, {
     method: 'POST',
     token,
+  })
+}
+
+export function listAgentTools(token: string): Promise<{ tools: AgentToolSpec[] }> {
+  return request<{ tools: AgentToolSpec[] }>('/api/v1/agent/tools', { token })
+}
+
+export function getAgentStats(token: string): Promise<AgentStats> {
+  return request<AgentStats>('/api/v1/agent/stats', { token })
+}
+
+export function listAgentPrompts(token: string): Promise<{ prompts: AgentPrompt[] }> {
+  return request<{ prompts: AgentPrompt[] }>('/api/v1/agent/prompts', { token })
+}
+
+export function createAgentRun(token: string, roomId: string, req: CreateAgentRunRequest): Promise<AgentRun> {
+  return request<AgentRun>(`/api/v1/rooms/${encodeURIComponent(roomId)}/agent/runs`, {
+    method: 'POST',
+    token,
+    body: req,
+  })
+}
+
+export function listAgentRuns(token: string, roomId: string, limit = 20): Promise<AgentRun[]> {
+  return request<AgentRun[]>(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}/agent/runs?limit=${encodeURIComponent(String(limit))}`,
+    { token },
+  )
+}
+
+export function getAgentRun(token: string, roomId: string, runId: string): Promise<AgentRun> {
+  return request<AgentRun>(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}/agent/runs/${encodeURIComponent(runId)}`,
+    { token },
+  )
+}
+
+export function decideAgentRun(
+  token: string,
+  roomId: string,
+  runId: string,
+  req: AgentDecisionRequest,
+): Promise<AgentRun> {
+  return request<AgentRun>(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}/agent/runs/${encodeURIComponent(runId)}/decision`,
+    { method: 'POST', token, body: req },
+  )
+}
+
+export function listAgentAudit(token: string, roomId: string, limit = 20): Promise<AgentAuditEntry[]> {
+  return request<AgentAuditEntry[]>(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}/agent/audit?limit=${encodeURIComponent(String(limit))}`,
+    { token },
+  )
+}
+
+export function setAgentPolicy(token: string, roomId: string, policy: AgentDelegationPolicy): Promise<AgentDelegationPolicy> {
+  return request<AgentDelegationPolicy>(`/api/v1/rooms/${encodeURIComponent(roomId)}/agent/policy`, {
+    method: 'PUT',
+    token,
+    body: policy,
   })
 }
 

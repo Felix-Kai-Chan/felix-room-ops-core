@@ -13,5 +13,5 @@ RUN apk add --no-cache ca-certificates tzdata \
     && adduser -S -G app app
 COPY --from=build /out/server /usr/local/bin/server
 USER app
-EXPOSE 8080
+EXPOSE 10000
 ENTRYPOINT ["/usr/local/bin/server"]
