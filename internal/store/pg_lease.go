@@ -67,8 +67,13 @@ func (p *PG) RenewLease(ctx context.Context, roomID, instanceID string, token ui
 }
 
 func (p *PG) ReleaseLease(ctx context.Context, roomID, instanceID string, token uint64) error {
+	// Keep the row and only expire it. Deleting would reset fencing_token to 1
+	// on the next acquisition, letting a stale owner's old token match a new
+	// owner's token. Expiring preserves the monotonic fence.
 	res, err := p.db.ExecContext(ctx, `
-		DELETE FROM room_owners
+		UPDATE room_owners
+		SET lease_expires_at = now() - interval '1 second',
+		    updated_at = now()
 		WHERE room_id = $1 AND instance_id = $2 AND fencing_token = $3`,
 		roomID, instanceID, token)
 	if err != nil {
@@ -85,7 +90,7 @@ func (p *PG) ReleaseLease(ctx context.Context, roomID, instanceID string, token 
 func (p *PG) GetLease(ctx context.Context, roomID string) (lobby.Lease, error) {
 	row := p.db.QueryRowContext(ctx, `
 		SELECT instance_id, endpoint, fencing_token, lease_expires_at
-		FROM room_owners WHERE room_id = $1`, roomID)
+		FROM room_owners WHERE room_id = $1 AND lease_expires_at > now()`, roomID)
 	var lease lobby.Lease
 	lease.RoomID = roomID
 	if err := row.Scan(&lease.InstanceID, &lease.Endpoint, &lease.FencingToken, &lease.ExpiresAt); err != nil {
