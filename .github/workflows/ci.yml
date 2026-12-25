@@ -73,6 +73,25 @@ jobs:
       - name: build
         run: npm run build
 
+  werewolf-web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/werewolf-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/werewolf-web/package-lock.json
+      - name: install
+        run: npm ci
+      - name: typecheck
+        run: npm run typecheck
+      - name: build
+        run: npm run build
+
   docker:
     runs-on: ubuntu-latest
     steps:
@@ -90,6 +109,13 @@ jobs:
         with:
           context: ./web
           file: ./web/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./apps/werewolf-web
+          file: ./apps/werewolf-web/Dockerfile
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max

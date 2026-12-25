@@ -2,6 +2,24 @@
 
 棋牌/休闲游戏平台 + AI Agent 旁路层的单仓库项目。
 
+
+
+## 狼人杀专属玩家端 `apps/werewolf-web`
+
+暖米白羊皮纸 + 鎏金古典风的独立玩家客户端，仅服务 `ruleset=werewolf`：
+
+```bash
+cd apps/werewolf-web
+npm install
+npm run dev            # http://127.0.0.1:5181
+```
+
+- 自动登录/建房：`http://127.0.0.1:5181/?demo=1`
+- 匹配队列、观战只读、WS `afterSeq` 断线补发
+- AI 实时解说「说书人手札」
+- Mock「看广告领积分」播放器，时长/顺序/奖励由后台配置
+- 座位塔罗牌、朱红出局印章、古典卷轴阶段横幅；仅渲染当前 `PlayerView`
+
 ## 演示
 
 **Owner 切换 / 断线重连 / seq 补发**

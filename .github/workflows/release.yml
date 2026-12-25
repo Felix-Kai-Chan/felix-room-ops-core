@@ -41,3 +41,13 @@ jobs:
             ${{ env.IMAGE }}-web:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./apps/werewolf-web
+          file: ./apps/werewolf-web/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE }}-werewolf-web:${{ github.ref_name }}
+            ${{ env.IMAGE }}-werewolf-web:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
