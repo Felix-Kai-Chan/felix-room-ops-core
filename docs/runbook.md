@@ -102,3 +102,18 @@ scripts/k8s-validate.sh
 # staging 冒烟：health + metrics + guest + room + agent dry-run
 BASE='https://felix-staging.example.com' ADMIN_TOKEN='...' scripts/staging-smoke.sh
 ```
+
+## 10. M6.3 / M6.4 / P2
+
+```bash
+# WS 连接压测（先 port-forward felix-server 10000）
+ROOMS=10 SEATS=12 DURATION=15s scripts/m6-ws-load.sh
+
+# AI 实时解说 run（只读）
+curl -X POST "$BASE/api/v1/rooms/$ROOM/agent/runs" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"scenario":"commentary"}'
+
+# 管理员强制关房
+curl -X DELETE "$BASE/api/v1/admin/rooms/$ROOM" -H "X-Admin-Token: $ADMIN_TOKEN"
+```

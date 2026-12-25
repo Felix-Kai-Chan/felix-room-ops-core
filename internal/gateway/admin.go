@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"crypto/subtle"
 	"net/http"
 	"strconv"
@@ -47,6 +48,28 @@ func (g *Gateway) handleAdminRooms(w http.ResponseWriter, r *http.Request) {
 		rooms = []lobby.RoomInfo{}
 	}
 	writeJSON(w, http.StatusOK, rooms)
+}
+
+// handleAdminCloseRoom is the audited, admin-only force close path. It is
+// intentionally separate from the player CloseRoom API.
+func (g *Gateway) handleAdminCloseRoom(w http.ResponseWriter, r *http.Request) {
+	if !g.requireAdmin(w, r) {
+		return
+	}
+	roomID := r.PathValue("roomID")
+	closer, ok := g.backend.(interface {
+		ForceCloseRoom(context.Context, string) error
+	})
+	if !ok {
+		writeJSON(w, http.StatusNotImplemented, ErrorResponse{Error: APIError{Code: "admin_close_unsupported", Message: "backend does not support force close"}})
+		return
+	}
+	if err := closer.ForceCloseRoom(r.Context(), roomID); err != nil {
+		writeErr(w, err)
+		return
+	}
+	g.logger.Info("admin_room_closed", "room_id", roomID)
+	writeJSON(w, http.StatusOK, map[string]bool{"closed": true})
 }
 
 // handleAdminUsers lists OIDC-linked accounts for support/backoffice.

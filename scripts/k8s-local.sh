@@ -7,6 +7,7 @@ CLUSTER="${CLUSTER:-felix}"
 NAMESPACE="${NAMESPACE:-felix-staging}"
 IMAGE="${IMAGE:-ghcr.io/felix-kai-chan/felix-room-ops-core}"
 WEB_IMAGE="${WEB_IMAGE:-ghcr.io/felix-kai-chan/felix-room-ops-core-web}"
+TAG="${TAG:-local-$(date +%s)}"
 
 for c in docker kubectl kind go npm; do
   command -v "$c" >/dev/null 2>&1 || { echo "k8s-local: missing $c" >&2; exit 2; }
@@ -44,8 +45,8 @@ USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/webfront"]
 DOCKER
-docker build -f /tmp/felix-local-image/Dockerfile.backend -t "$IMAGE:staging" /tmp/felix-local-image >/dev/null
-docker build -f /tmp/felix-local-image/Dockerfile.web -t "$WEB_IMAGE:staging" /tmp/felix-local-image >/dev/null
+docker build -f /tmp/felix-local-image/Dockerfile.backend -t "$IMAGE:$TAG" /tmp/felix-local-image >/dev/null
+docker build -f /tmp/felix-local-image/Dockerfile.web -t "$WEB_IMAGE:$TAG" /tmp/felix-local-image >/dev/null
 
 load_image() {
   local image="$1" name="$2"
@@ -62,8 +63,8 @@ load_image() {
 # Postgres is only needed by this local overlay.
 docker pull --platform linux/amd64 postgres:18-alpine >/dev/null
 load_image postgres:18-alpine postgres
-load_image "$IMAGE:staging" app
-load_image "$WEB_IMAGE:staging" web
+load_image "$IMAGE:$TAG" app
+load_image "$WEB_IMAGE:$TAG" web
 
 echo "k8s-local: applying postgres + secret + app"
 kubectl apply -f deploy/k8s/local/postgres.yaml
@@ -76,5 +77,11 @@ kubectl -n "$NAMESPACE" create secret generic felix-secrets \
   --from-literal=OIDC_CLIENT_SECRET='' \
   --dry-run=client -o yaml | kubectl apply -f -
 scripts/k8s.sh deploy staging
+# The overlay uses the staging tag for the migration Job; switch workloads to
+# the immutable local tag so kubelet does not reuse a stale cached image.
+kubectl -n "$NAMESPACE" set image deploy/felix-server "server=$IMAGE:$TAG" >/dev/null
+kubectl -n "$NAMESPACE" set image deploy/felix-web "web=$WEB_IMAGE:$TAG" >/dev/null
+kubectl -n "$NAMESPACE" rollout status deploy/felix-server --timeout=120s
+kubectl -n "$NAMESPACE" rollout status deploy/felix-web --timeout=120s
 
 echo "k8s-local: ready; run scripts/k8s.sh login staging"

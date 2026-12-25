@@ -7,7 +7,7 @@ import (
 )
 
 func TestGateway_MatchmakingCreatesRoom(t *testing.T) {
-	srv, _ := newTestServer(t, Options{})
+	srv, _ := newTestServer(t, Options{AdminToken: "admin-secret"})
 	guests := []Guest{guest(t, srv.URL), guest(t, srv.URL), guest(t, srv.URL), guest(t, srv.URL)}
 	var matched struct {
 		Status  string   `json:"status"`
@@ -43,5 +43,15 @@ func TestGateway_MatchmakingCreatesRoom(t *testing.T) {
 	resp, data = doJSON(t, http.MethodGet, srv.URL+"/api/v1/rooms/"+matched.RoomID+"/spectate", spec.Token, "", nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("spectate status=%d body=%s", resp.StatusCode, data)
+	}
+	req, _ := http.NewRequest(http.MethodDelete, srv.URL+"/api/v1/admin/rooms/"+matched.RoomID, nil)
+	req.Header.Set("X-Admin-Token", "admin-secret")
+	closeResp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("admin close: %v", err)
+	}
+	defer closeResp.Body.Close()
+	if closeResp.StatusCode != http.StatusOK {
+		t.Fatalf("admin close status=%d", closeResp.StatusCode)
 	}
 }

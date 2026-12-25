@@ -155,6 +155,7 @@ func (g *Gateway) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/auth/oidc/login", g.handleOIDCLogin)
 	mux.HandleFunc("GET /api/v1/auth/oidc/callback", g.handleOIDCCallback)
 	mux.HandleFunc("GET /api/v1/admin/rooms", g.handleAdminRooms)
+	mux.HandleFunc("DELETE /api/v1/admin/rooms/{roomID}", g.handleAdminCloseRoom)
 	mux.HandleFunc("GET /api/v1/admin/users", g.handleAdminUsers)
 	mux.HandleFunc("POST /api/v1/matchmaking/join", g.handleMatchJoin)
 	mux.HandleFunc("DELETE /api/v1/matchmaking/leave", g.handleMatchLeave)

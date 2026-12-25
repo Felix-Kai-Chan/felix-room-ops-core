@@ -687,6 +687,43 @@ func (m *Manager) CloseRoom(ctx context.Context, roomID, playerID string) error 
 	return nil
 }
 
+// ForceCloseRoom is the admin-only escape hatch. Transport layers must verify
+// an admin credential before calling it; normal players use CloseRoom above,
+// which enforces membership.
+func (m *Manager) ForceCloseRoom(ctx context.Context, roomID string) error {
+	if roomID == "" {
+		return fmt.Errorf("%w: room_id is required", ErrInvalidRequest)
+	}
+	if _, err := m.store.GetRoom(ctx, roomID); err != nil {
+		return err
+	}
+	if _, err := m.ensureLocal(ctx, roomID); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return ErrClosed
+	}
+	h, ok := m.handles[roomID]
+	if !ok {
+		m.mu.Unlock()
+		return ErrRoomNotFound
+	}
+	delete(m.handles, roomID)
+	fence := m.fences[roomID]
+	delete(m.fences, roomID)
+	m.mu.Unlock()
+	h.Close()
+	if err := m.store.CloseRoom(ctx, roomID); err != nil {
+		return fmt.Errorf("lobby: close room: %w", err)
+	}
+	if fence.Token != 0 {
+		return m.releaseLeaseErr(roomID, fence)
+	}
+	return nil
+}
+
 // SubmitAction routes an action to the room owner with durable idempotency.
 func (m *Manager) SubmitAction(ctx context.Context, req ActionSubmitRequest) (room.Event, bool, error) {
 	h, err := m.Route(ctx, req.RoomID)
