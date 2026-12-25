@@ -27,6 +27,7 @@ usage: ./scripts/demo.sh [portal|werewolf|killer3|all]
 env:
   OPEN=0            不自动打开浏览器
   API_PORT=10000    后端端口
+  PHASE_DURATION=6s 演示阶段自动推进间隔（0 关闭）
   PORTAL_PORT=5180  总入口端口
   WEREWOLF_PORT=5181
   KILLER3_PORT=5182
@@ -77,6 +78,7 @@ else
     SESSION_SECRET="${SESSION_SECRET:-demo-insecure-secret}" \
     RATE_RPS="${RATE_RPS:-0}" \
     REWARDED_AD_DURATION_SECONDS="${REWARDED_AD_DURATION_SECONDS:-15}" \
+    PHASE_DURATION="${PHASE_DURATION:-6s}" \
     "$BIN" >/tmp/felix-demo-api.log 2>&1 &
   PIDS+=("$!")
   STARTED_API=1

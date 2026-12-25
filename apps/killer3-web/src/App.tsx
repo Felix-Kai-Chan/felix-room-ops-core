@@ -42,6 +42,14 @@ export default function App() {
   const [adToken, setAdToken] = useState<string | null>(null)
   const [simulating, setSimulating] = useState(false)
 
+  const isNight = session.view?.phase === 'night'
+
+  useEffect(() => {
+    const root = document.documentElement
+    root.classList.toggle('night', isNight)
+    return () => root.classList.remove('night')
+  }, [isNight])
+
   const activeToken = session.activeIdentity?.token ?? null
   const commentary = useCommentary(activeToken, session.roomId, session.cursorSeq)
 

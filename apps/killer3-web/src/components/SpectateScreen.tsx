@@ -12,6 +12,13 @@ export function SpectateScreen({ roomId, onExit }: { roomId: string; onExit: () 
   const [view, setView] = useState<View | null>(null)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const isNight = view?.phase === 'night'
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('night', isNight)
+    return () => document.documentElement.classList.remove('night')
+  }, [isNight])
+
 
   useEffect(() => {
     let cancelled = false

@@ -84,6 +84,7 @@ export function useRoomSession() {
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reconnectAttemptRef = useRef(0)
   const demoStartedRef = useRef(false)
+  const demoModeRef = useRef(new URLSearchParams(window.location.search).get(APP_CONFIG.demoFlag) === APP_CONFIG.demoValue)
 
   function readCurrent(): { meta: SessionMeta; identity: Identity } | null {
     const m = metaRef.current
@@ -561,6 +562,20 @@ export function useRoomSession() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Keep the one-click demo moving even when the backend has PHASE_DURATION=0.
+  useEffect(() => {
+    if (!demoModeRef.current || !view || view.finished) return
+    const timer = window.setInterval(() => {
+      const cur = readCurrent()
+      if (!cur) return
+      void api.advance(cur.identity.token, cur.meta.roomId)
+        .then(() => refreshView({ silent: true }))
+        .catch(() => undefined)
+    }, 9000)
+    return () => window.clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view?.phase, view?.finished])
 
   const missingSeq = Math.max(0, serverSeq - cursorSeq)
 

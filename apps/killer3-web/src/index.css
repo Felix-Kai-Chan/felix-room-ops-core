@@ -79,3 +79,52 @@
     clip-path: polygon(0 0, 100% 0, 100% 72%, 88% 100%, 0 100%);
   }
 }
+
+/* Day/night cycle: archive daylight by default, dark evidence room at night. */
+body, .paper-card, .scroll-edge, .tarot-sheen {
+  transition: background-color .8s ease, border-color .8s ease, color .8s ease, box-shadow .8s ease;
+}
+html.night {
+  --color-parchment: #091019;
+  --color-parchment-deep: #101925;
+  --color-ivory: #17222f;
+  --color-gold: #536478;
+  --color-gold-deep: #d0aa70;
+  --color-crimson: #e15e64;
+  --color-inkblue: #83b8ef;
+  --color-ink: #ece8df;
+  --color-mutedink: #a5b1c0;
+  color-scheme: dark;
+}
+html.night body {
+  color: #ece8df;
+  background:
+    radial-gradient(900px 520px at 12% -8%, rgba(48, 83, 125, .32), transparent 60%),
+    radial-gradient(700px 450px at 92% 8%, rgba(42, 66, 94, .35), transparent 66%),
+    linear-gradient(145deg, #080d14 0%, #101a25 58%, #070b11 100%);
+  background-attachment: fixed;
+}
+html.night body::before {
+  opacity: .32;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(157, 190, 225, .06) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(157, 190, 225, .035) 0 1px, transparent 1px 7px);
+  mix-blend-mode: screen;
+}
+html.night .paper-card {
+  background: rgba(20, 30, 43, .93);
+  border-color: rgba(157, 190, 225, .38);
+  box-shadow: 4px 5px 0 rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+html.night .scroll-edge {
+  background:
+    linear-gradient(90deg, #b54a50 0 6px, transparent 6px),
+    repeating-linear-gradient(0deg, rgba(157, 190, 225, .04) 0 1px, transparent 1px 8px),
+    linear-gradient(180deg, #1a2737, #101924);
+  border-color: rgba(157, 190, 225, .36);
+}
+html.night .tarot-sheen {
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.06), transparent 32%),
+    radial-gradient(120% 80% at 50% 100%, rgba(208,170,112,.1), transparent 60%);
+}

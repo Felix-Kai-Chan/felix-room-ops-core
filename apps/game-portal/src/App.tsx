@@ -21,7 +21,7 @@ const GAMES: GameEntry[] = [
     subtitle: 'WEREWOLF PARLOR',
     tag: '12 人 · 预女猎白',
     description: '羊皮纸牌桌、月下庄园、说书人旁白。找狼、站边、投票，在暖光里演一场推理戏。',
-    image: '/mascot-wolf.svg',
+    image: '/cover-werewolf.jpg',
     base: PORTAL_CONFIG.werewolfUrl,
     accent: '#9B4D3D',
     soft: '#FFF0E7',
@@ -30,10 +30,10 @@ const GAMES: GameEntry[] = [
   {
     id: 'killer3',
     title: '杀手 3.0',
-    subtitle: 'CASE FILE 03',
+    subtitle: '天黑请闭眼',
     tag: '9 人 · 警匪档案',
     description: '做旧卷宗、警徽蓝、红色结案章。杀手、警察、医生、狙击手在同一份档案里交错行动。',
-    image: '/mascot-detective.svg',
+    image: '/cover-killer3.jpg',
     base: PORTAL_CONFIG.killer3Url,
     accent: '#1D4E89',
     soft: '#E9F3FF',
@@ -70,7 +70,7 @@ export default function App() {
             今晚，<span className="text-wolf">你想演谁？</span>
           </h1>
           <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-muted">
-            选一张牌桌推门进去。狼人杀在月下庄园，杀手 3.0 在第三档案室。
+            选一张牌桌推门进去。狼人杀在月下庄园，杀手 3.0 在天黑请闭眼。
             每个客户端都能一键演示，不用注册。
           </p>
         </section>
@@ -90,8 +90,10 @@ export default function App() {
                   <span className="hidden rounded-xl border-2 border-ink/15 bg-white/60 px-2 py-1 font-mono text-[9px] text-muted sm:block">0{game.id === 'werewolf' ? '1' : '2'}</span>
                 </div>
 
-                <div className="relative mt-4 flex h-44 items-center justify-center overflow-hidden rounded-[1.5rem] border-2 border-ink/10 bg-white/45">
-                  <img src={game.image} alt={`${game.title} 卡通角色`} className="h-full w-auto max-w-[85%] object-contain drop-shadow-[0_14px_10px_rgba(44,42,58,.12)] transition duration-300 group-hover:-translate-y-1 group-hover:scale-[1.03]" />
+                <div className="relative mt-4 aspect-[16/9] overflow-hidden rounded-[1.5rem] border-2 border-ink/15 bg-white/45">
+                  <img src={game.image} alt={`${game.title} 首页封面`} className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.035]" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-ink/20 via-transparent to-transparent" />
+                  <span className="absolute bottom-2.5 left-3 rounded-full border border-white/40 bg-ink/55 px-2.5 py-1 font-mono text-[8px] tracking-[.16em] text-white/90 backdrop-blur-sm">COVER / {game.tag}</span>
                 </div>
 
                 <p className="relative mt-4 min-h-12 text-xs leading-6 text-muted">{game.description}</p>
