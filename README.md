@@ -23,6 +23,10 @@
 `docker-compose.yml`（PostgreSQL + server + test profile）与 GitHub Actions CI（含 PG service）；
 README 路线图与里程碑对齐。
 
+**前端控制台已启动（M3 并行）**：`web/` 暗黑控制台（Vite + React + Tailwind + shadcn/ui 风格），
+覆盖建房 / 独立游客视角切换 / Public·Mafia·Police 事件流 / WS 断线重连 seq 补发，
+以及 Ops Agent 工具链与 dry-run 审批的 M4 预览界面。
+
 ```
 internal/
 ├── engine/                 游戏无关的权威状态模型与 RuleSet 契约
@@ -53,6 +57,10 @@ internal/
 │   ├── dedup.go            client_msg_id / Idempotency-Key 动作去重
 │   └── metrics.go          /metrics 最小指标集
 ├── cmd/server/             服务入口：PG 迁移/恢复、HTTP 服务、SIGTERM 优雅退出
+├── web/                    前端控制台（Vite + React 19 + TS + Tailwind 4 + shadcn/ui 风格组件）
+│   ├── src/components/     顶栏、座位网格、事件流、Ops Agent 审批面板与 ui 组件
+│   ├── src/hooks/          useRoomSession：游客身份、视角切换、WS after 补发
+│   └── src/lib/            REST/WS 客户端、事件通道映射与格式化（含 vitest 单测）
 └── ruleset/
     ├── killer3/            杀手 3.0
     │   ├── killer3.go      角色/阵营/阶段/动作常量、Preset9/12/16
@@ -98,6 +106,29 @@ curl -s http://localhost:8080/healthz
 # 在容器内跑全量测试（-race，含 PG 集成测试）
 docker compose --profile test run --rm store-test
 ```
+
+## 前端控制台（web/）
+
+暗黑极简控制台（Linear / Vercel Dashboard 风格），用于演示 M2 协议的视角隔离与 seq 补发，
+并为 M4 Agent 审批闭环预留 UI。Ops Agent 的工具链、耗时与 dry-run 审批当前是**前端演示数据**；
+事件内容、seq 缺口与 WS 连接状态来自真实网关。
+
+```bash
+cd web
+npm install
+npm run dev        # http://127.0.0.1:5173，代理 /api 与 WS 到 :8080
+```
+
+- 默认代理 `http://127.0.0.1:8080`，可用 `VITE_API_PROXY` 覆盖。
+- 点“创建演示房间”：前端自动申请 N 个游客身份（每座位独立 token）并建房；左栏切换
+  S1–S12 视角即可核对视角隔离（自己的身份 / 同阵营队友可见，其余显示“身份隐藏”）。
+- 事件流只切 `Public` / `Mafia` / `Police` 三个通道，每条事件带 seq 与到达时间。点“模拟断线”后
+  用 REST 推进阶段或提交动作制造 seq 缺口，再点“重连并补发 N 条”，缺失事件会以琥珀色
+  “补发”标记插入流中（对应 WS `after` 游标补发）。
+- 右栏 Ops Agent：点击“运行巡检”播放工具调用链，`Approve & Execute` / `Reject` 演示审批闭环
+  （M4 接入真实 Agent 后替换为真实工具与审批 API）。
+- 会话保存在 localStorage：刷新页面会按原房间、原视角恢复，并重新连 WS 补发事件。
+- 前端质量命令：`npm run typecheck` / `npm test` / `npm run build`（CI 已包含）。
 
 常用环境变量：`HTTP_ADDR`（`:8080`）、`DATABASE_URL`、`SESSION_SECRET`、`SESSION_TTL`（`24h`）、
 `RATE_RPS`（`10`，<=0 关闭）、`RATE_BURST`（`20`）、`PHASE_DURATION`（`0` 关闭自动推进）、
