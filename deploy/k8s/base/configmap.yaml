@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: felix-config
+data:
+  HTTP_ADDR: ":10000"
+  PPROF_ADDR: ":6060"
+  RATE_RPS: "10"
+  RATE_BURST: "20"
+  CHECKPOINT_EVERY: "16"
+  INBOX_SIZE: "64"
+  PERSIST_TIMEOUT: "5s"
+  WS_POLL_INTERVAL: "100ms"
+  SHUTDOWN_TIMEOUT: "30s"
+  LEASE_TTL: "10s"
+  LEASE_RENEW: "3s"
+  CLEANUP_INTERVAL: "5m"
+  ACTION_KEY_TTL: "24h"
+  RATE_LIMIT_BUCKET_TTL: "1h"
+  AGENT_RATE_RPS: "2"
+  AGENT_RATE_BURST: "4"
+  AGENT_TIMEOUT: "15s"
+  AGENT_RUN_TTL: "10m"
+  AGENT_LLM_BASE_URL: ""
+  AGENT_LLM_MODEL: "gpt-4o-mini"

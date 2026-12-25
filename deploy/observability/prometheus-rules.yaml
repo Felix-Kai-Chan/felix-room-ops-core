@@ -1,0 +1,63 @@
+groups:
+  - name: felix-room-ops
+    rules:
+      - alert: FelixHighHTTP5xxRate
+        expr: |
+          sum(rate(felix_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(felix_http_requests_total[5m])), 1)
+          > 0.02
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "Felix HTTP 5xx rate > 2%"
+          runbook_url: "https://github.com/Felix-Kai-Chan/felix-room-ops-core/blob/main/docs/benchmark.md"
+
+      - alert: FelixAgentDegradedRatio
+        expr: |
+          sum(rate(felix_agent_degraded_total[10m]))
+          /
+          clamp_min(sum(rate(felix_agent_runs_total[10m])), 1)
+          > 0.2
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Agent LLM/planner degradation > 20%"
+          description: "Check AGENT_LLM_* availability and fallback planner logs."
+
+      - alert: FelixAgentApprovalBacklog
+        expr: felix_agent_runs_awaiting_approval > 20
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "More than 20 agent drafts awaiting human approval"
+
+      - alert: FelixAgentToolErrors
+        expr: increase(felix_agent_tool_errors_total[5m]) > 5
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Agent tool errors are rising"
+
+      - alert: FelixWSConnectionsDrop
+        expr: |
+          (felix_ws_connections offset 10m) > 100
+          and
+          felix_ws_connections < (felix_ws_connections offset 10m) * 0.5
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "WebSocket active connections dropped by more than 50%"
+
+      - alert: FelixRateLimitSpike
+        expr: increase(felix_rate_limited_total[5m]) > 100
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Rate limit rejections spiked; check abuse or burst traffic"

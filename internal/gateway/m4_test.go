@@ -90,6 +90,10 @@ func TestGateway_AgentRunApprovalAndAudit(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || !containsString(data, "\"runs\":1") {
 		t.Fatalf("stats status=%d body=%s", resp.StatusCode, data)
 	}
+	resp, data = doJSON(t, http.MethodGet, srv.URL+"/metrics", "", "", nil)
+	if resp.StatusCode != http.StatusOK || !containsString(data, "felix_agent_runs_total 1") {
+		t.Fatalf("metrics status=%d body=%s", resp.StatusCode, data)
+	}
 	resp, data = doJSON(t, http.MethodGet, srv.URL+"/api/v1/agent/prompts", guests[0].Token, "", nil)
 	if resp.StatusCode != http.StatusOK || !containsString(data, "ops_agent") {
 		t.Fatalf("prompts status=%d body=%s", resp.StatusCode, data)

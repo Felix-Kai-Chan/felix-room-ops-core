@@ -29,7 +29,9 @@ import (
 // defaults; TokenSecret is required.
 type Options struct {
 	TokenSecret    string
+	TokenSecrets   []string
 	TokenTTL       time.Duration
+	AdminToken     string
 	RateRPS        float64
 	RateBurst      int
 	WSPollInterval time.Duration
@@ -86,7 +88,11 @@ func New(backend lobby.Backend, opts Options) (*Gateway, error) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	tokens, err := newTokenService(opts.TokenSecret, opts.TokenTTL, opts.Now)
+	tokenSecrets := opts.TokenSecrets
+	if len(tokenSecrets) == 0 {
+		tokenSecrets = []string{opts.TokenSecret}
+	}
+	tokens, err := newTokenServiceWithSecrets(tokenSecrets, opts.TokenTTL, opts.Now)
 	if err != nil {
 		return nil, err
 	}
@@ -120,10 +126,17 @@ func (g *Gateway) Handler() http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		if !g.requireAdmin(w, r) {
+			return
+		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		g.metrics.WritePrometheus(w)
+		if g.agent != nil {
+			writeAgentPrometheus(w, g.agent.Stats())
+		}
 	})
 	mux.HandleFunc("POST /api/v1/auth/guest", g.handleGuest)
+	mux.HandleFunc("POST /api/v1/auth/refresh", g.handleRefresh)
 	mux.HandleFunc("POST /api/v1/rooms", g.handleCreateRoom)
 	mux.HandleFunc("GET /api/v1/rooms", g.handleListRooms)
 	mux.HandleFunc("GET /api/v1/rooms/{roomID}", g.roomRoute(g.handleGetRoom))
@@ -216,6 +229,12 @@ func ownerTarget(endpoint string) (*url.URL, error) {
 func (g *Gateway) observe(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		requestID := strings.TrimSpace(r.Header.Get("X-Request-ID"))
+		if requestID == "" {
+			requestID = fmt.Sprintf("req_%d", start.UnixNano())
+		}
+		r.Header.Set("X-Request-ID", requestID)
+		w.Header().Set("X-Request-ID", requestID)
 		sw := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(sw, r)
 		status := sw.status
@@ -232,6 +251,7 @@ func (g *Gateway) observe(next http.Handler) http.Handler {
 			level = slog.LevelError
 		}
 		g.logger.Log(r.Context(), level, "http_request",
+			"request_id", requestID,
 			"method", r.Method,
 			"route", route,
 			"status", status,
@@ -283,6 +303,19 @@ func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 
 func (g *Gateway) handleGuest(w http.ResponseWriter, r *http.Request) {
 	guest, err := g.tokens.IssueGuest()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, guest)
+}
+
+func (g *Gateway) handleRefresh(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := g.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	guest, err := g.tokens.Issue(playerID)
 	if err != nil {
 		writeErr(w, err)
 		return

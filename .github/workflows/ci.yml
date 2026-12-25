@@ -45,8 +45,12 @@ jobs:
         run: go vet ./...
       - name: go test
         run: go test ./... -race -count=1
+      - name: agent offline eval
+        run: go test ./internal/agent -run TestAgentOfflineEval -count=1 -v
       - name: go build
-        run: go build ./cmd/server
+        run: |
+          go build ./cmd/server
+          go build ./cmd/migrate
 
   web:
     runs-on: ubuntu-latest

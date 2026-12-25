@@ -25,6 +25,8 @@ services:
       HTTP_ADDR: ":10000"
       DATABASE_URL: "postgres://felix:felix@db:5432/felix?sslmode=disable"
       SESSION_SECRET: "${SESSION_SECRET:-dev-insecure-secret-change-me}"
+      SESSION_SECRETS: "${SESSION_SECRETS:-}"
+      ADMIN_TOKEN: "${ADMIN_TOKEN:-}"
       SESSION_TTL: "${SESSION_TTL:-24h}"
       RATE_RPS: "${RATE_RPS:-10}"
       RATE_BURST: "${RATE_BURST:-20}"
@@ -46,6 +48,9 @@ services:
       AGENT_LLM_BASE_URL: "${AGENT_LLM_BASE_URL:-}"
       AGENT_LLM_API_KEY: "${AGENT_LLM_API_KEY:-}"
       AGENT_LLM_MODEL: "${AGENT_LLM_MODEL:-gpt-4o-mini}"
+      CLEANUP_INTERVAL: "${CLEANUP_INTERVAL:-5m}"
+      ACTION_KEY_TTL: "${ACTION_KEY_TTL:-24h}"
+      RATE_LIMIT_BUCKET_TTL: "${RATE_LIMIT_BUCKET_TTL:-1h}"
     ports:
       - "10000:10000"
       - "6060:6060"

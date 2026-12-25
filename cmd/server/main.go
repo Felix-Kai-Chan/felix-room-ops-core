@@ -9,10 +9,12 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"felix-room-ops-core/internal/agent"
+	"felix-room-ops-core/internal/agent/agentstore"
 	"felix-room-ops-core/internal/engine"
 	"felix-room-ops-core/internal/gateway"
 	"felix-room-ops-core/internal/lobby"
@@ -26,6 +28,8 @@ type config struct {
 	PprofAddr        string
 	DatabaseURL      string
 	SessionSecret    string
+	SessionSecrets   []string
+	AdminToken       string
 	SessionTTL       time.Duration
 	RateRPS          float64
 	RateBurst        int
@@ -35,6 +39,9 @@ type config struct {
 	PersistTimeout   time.Duration
 	WSPollInterval   time.Duration
 	ShutdownTimeout  time.Duration
+	CleanupInterval  time.Duration
+	ActionKeyTTL     time.Duration
+	RateBucketTTL    time.Duration
 	InstanceID       string
 	InstanceEndpoint string
 	LeaseTTL         time.Duration
@@ -68,6 +75,7 @@ func main() {
 	var st lobby.Store
 	var leases lobby.LeaseStore
 	var sharedLimiter gateway.SharedRateLimiter
+	var agentStore agent.RunStore
 	if cfg.DatabaseURL != "" {
 		pg, err := store.OpenPG(ctx, cfg.DatabaseURL)
 		if err != nil {
@@ -82,6 +90,8 @@ func main() {
 		st = pg
 		leases = pg
 		sharedLimiter = pg
+		agentStore = agentstore.New(pg.DB())
+		go pg.CleanupLoop(ctx, cfg.CleanupInterval, cfg.ActionKeyTTL, cfg.RateBucketTTL)
 		logger.Info("store_ready", "driver", "postgres")
 	} else {
 		st = store.NewMemory()
@@ -126,6 +136,7 @@ func main() {
 	}
 	agentSvc, err := agent.NewService(agent.Options{
 		Backend:         mgr,
+		Store:           agentStore,
 		LLM:             llmClient,
 		Logger:          logger,
 		RunTTL:          cfg.AgentRunTTL,
@@ -144,6 +155,8 @@ func main() {
 
 	gw, err := gateway.New(mgr, gateway.Options{
 		TokenSecret:    cfg.SessionSecret,
+		TokenSecrets:   cfg.SessionSecrets,
+		AdminToken:     cfg.AdminToken,
 		TokenTTL:       cfg.SessionTTL,
 		RateRPS:        cfg.RateRPS,
 		RateBurst:      cfg.RateBurst,
@@ -236,6 +249,8 @@ func loadConfig() (config, error) {
 		PprofAddr:        os.Getenv("PPROF_ADDR"),
 		DatabaseURL:      os.Getenv("DATABASE_URL"),
 		SessionSecret:    envOr("SESSION_SECRET", "dev-insecure-secret-change-me"),
+		SessionSecrets:   splitCSV(os.Getenv("SESSION_SECRETS")),
+		AdminToken:       os.Getenv("ADMIN_TOKEN"),
 		SessionTTL:       envDurationOr("SESSION_TTL", 24*time.Hour),
 		RateRPS:          envFloatOr("RATE_RPS", 10),
 		RateBurst:        envIntOr("RATE_BURST", 20),
@@ -245,6 +260,9 @@ func loadConfig() (config, error) {
 		PersistTimeout:   envDurationOr("PERSIST_TIMEOUT", 5*time.Second),
 		WSPollInterval:   envDurationOr("WS_POLL_INTERVAL", 100*time.Millisecond),
 		ShutdownTimeout:  envDurationOr("SHUTDOWN_TIMEOUT", 10*time.Second),
+		CleanupInterval:  envDurationOr("CLEANUP_INTERVAL", 5*time.Minute),
+		ActionKeyTTL:     envDurationOr("ACTION_KEY_TTL", 24*time.Hour),
+		RateBucketTTL:    envDurationOr("RATE_LIMIT_BUCKET_TTL", time.Hour),
 		InstanceID:       instanceID,
 		InstanceEndpoint: os.Getenv("INSTANCE_ENDPOINT"),
 		LeaseTTL:         envDurationOr("LEASE_TTL", 10*time.Second),
@@ -308,4 +326,18 @@ func envDurationOr(key string, fallback time.Duration) time.Duration {
 		return fallback
 	}
 	return d
+}
+
+func splitCSV(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if s := strings.TrimSpace(part); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }

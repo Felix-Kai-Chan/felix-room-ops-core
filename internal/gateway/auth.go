@@ -18,11 +18,13 @@ var (
 	ErrRateLimited  = errors.New("gateway: rate limited")
 )
 
-// tokenService issues and verifies stateless HMAC-signed guest tokens.
+// tokenService issues and verifies stateless HMAC-signed guest tokens. The
+// first secret signs new tokens; all configured secrets verify, which supports
+// zero-downtime key rotation.
 type tokenService struct {
-	secret []byte
-	ttl    time.Duration
-	now    func() time.Time
+	secrets [][]byte
+	ttl     time.Duration
+	now     func() time.Time
 }
 
 type tokenClaims struct {
@@ -38,8 +40,23 @@ type Guest struct {
 }
 
 func newTokenService(secret string, ttl time.Duration, now func() time.Time) (*tokenService, error) {
-	if len(secret) < 8 {
-		return nil, errors.New("gateway: token secret must be at least 8 bytes")
+	return newTokenServiceWithSecrets([]string{secret}, ttl, now)
+}
+
+func newTokenServiceWithSecrets(secrets []string, ttl time.Duration, now func() time.Time) (*tokenService, error) {
+	keys := make([][]byte, 0, len(secrets))
+	for _, secret := range secrets {
+		secret = strings.TrimSpace(secret)
+		if secret == "" {
+			continue
+		}
+		if len(secret) < 8 {
+			return nil, errors.New("gateway: token secret must be at least 8 bytes")
+		}
+		keys = append(keys, []byte(secret))
+	}
+	if len(keys) == 0 {
+		return nil, errors.New("gateway: at least one token secret is required")
 	}
 	if ttl <= 0 {
 		ttl = 24 * time.Hour
@@ -47,7 +64,7 @@ func newTokenService(secret string, ttl time.Duration, now func() time.Time) (*t
 	if now == nil {
 		now = time.Now
 	}
-	return &tokenService{secret: []byte(secret), ttl: ttl, now: now}, nil
+	return &tokenService{secrets: keys, ttl: ttl, now: now}, nil
 }
 
 func (s *tokenService) IssueGuest() (Guest, error) {
@@ -55,7 +72,15 @@ func (s *tokenService) IssueGuest() (Guest, error) {
 	if _, err := rand.Read(raw[:]); err != nil {
 		return Guest{}, err
 	}
-	playerID := "p_" + hex.EncodeToString(raw[:])
+	return s.Issue("p_" + hex.EncodeToString(raw[:]))
+}
+
+// Issue re-signs a session for an existing player id. Refresh uses it to
+// rotate expiry without changing the player identity.
+func (s *tokenService) Issue(playerID string) (Guest, error) {
+	if strings.TrimSpace(playerID) == "" {
+		return Guest{}, ErrUnauthorized
+	}
 	exp := s.now().Add(s.ttl)
 	claims := tokenClaims{PlayerID: playerID, Expires: exp.Unix()}
 	payload, err := json.Marshal(claims)
@@ -80,7 +105,14 @@ func (s *tokenService) Verify(token string) (string, error) {
 	if err != nil {
 		return "", ErrUnauthorized
 	}
-	if !hmac.Equal(sig, s.sign(parts[1])) {
+	verified := false
+	for _, key := range s.secrets {
+		if hmac.Equal(sig, signWithKey(key, parts[1])) {
+			verified = true
+			break
+		}
+	}
+	if !verified {
 		return "", ErrUnauthorized
 	}
 	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
@@ -98,7 +130,11 @@ func (s *tokenService) Verify(token string) (string, error) {
 }
 
 func (s *tokenService) sign(encodedPayload string) []byte {
-	mac := hmac.New(sha256.New, s.secret)
+	return signWithKey(s.secrets[0], encodedPayload)
+}
+
+func signWithKey(key []byte, encodedPayload string) []byte {
+	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte("v1."))
 	mac.Write([]byte(encodedPayload))
 	return mac.Sum(nil)

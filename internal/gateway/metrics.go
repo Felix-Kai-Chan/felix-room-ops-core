@@ -5,6 +5,8 @@ import (
 	"sort"
 	"sync"
 	"sync/atomic"
+
+	"felix-room-ops-core/internal/agent"
 )
 
 // metrics is a tiny dependency-free Prometheus text exposition collector for
@@ -62,4 +64,37 @@ func (m *metrics) WritePrometheus(w interface{ Write([]byte) (int, error) }) {
 	fmt.Fprintln(w, "# TYPE felix_room_actions_total counter")
 	fmt.Fprintf(w, "felix_room_actions_total{result=\"ok\"} %d\n", m.actionsOK.Load())
 	fmt.Fprintf(w, "felix_room_actions_total{result=\"error\"} %d\n", m.actionsErr.Load())
+}
+
+func writeAgentPrometheus(w interface{ Write([]byte) (int, error) }, s agent.Stats) {
+	fmt.Fprintln(w, "# TYPE felix_agent_runs_total counter")
+	fmt.Fprintf(w, "felix_agent_runs_total %d\n", s.Runs)
+	fmt.Fprintln(w, "# TYPE felix_agent_runs_awaiting_approval gauge")
+	fmt.Fprintf(w, "felix_agent_runs_awaiting_approval %d\n", s.AwaitingApproval)
+	fmt.Fprintln(w, "# TYPE felix_agent_runs_executed_total counter")
+	fmt.Fprintf(w, "felix_agent_runs_executed_total %d\n", s.Executed)
+	fmt.Fprintln(w, "# TYPE felix_agent_runs_rejected_total counter")
+	fmt.Fprintf(w, "felix_agent_runs_rejected_total %d\n", s.Rejected)
+	fmt.Fprintln(w, "# TYPE felix_agent_runs_failed_total counter")
+	fmt.Fprintf(w, "felix_agent_runs_failed_total %d\n", s.Failed)
+	fmt.Fprintln(w, "# TYPE felix_agent_degraded_total counter")
+	fmt.Fprintf(w, "felix_agent_degraded_total %d\n", s.Degraded)
+	fmt.Fprintln(w, "# TYPE felix_agent_approvals_total counter")
+	fmt.Fprintf(w, "felix_agent_approvals_total %d\n", s.Approvals)
+	fmt.Fprintln(w, "# TYPE felix_agent_rejections_total counter")
+	fmt.Fprintf(w, "felix_agent_rejections_total %d\n", s.Rejections)
+	fmt.Fprintln(w, "# TYPE felix_agent_tool_calls_total counter")
+	fmt.Fprintf(w, "felix_agent_tool_calls_total %d\n", s.ToolCalls)
+	fmt.Fprintln(w, "# TYPE felix_agent_tool_errors_total counter")
+	fmt.Fprintf(w, "felix_agent_tool_errors_total %d\n", s.ToolErrors)
+	fmt.Fprintln(w, "# TYPE felix_agent_llm_attempts_total counter")
+	fmt.Fprintf(w, "felix_agent_llm_attempts_total %d\n", s.LLMAttempts)
+	fmt.Fprintln(w, "# TYPE felix_agent_tokens_total counter")
+	fmt.Fprintf(w, "felix_agent_tokens_total{kind=\"prompt\"} %d\n", s.PromptTokens)
+	fmt.Fprintf(w, "felix_agent_tokens_total{kind=\"completion\"} %d\n", s.CompletionTokens)
+	fmt.Fprintf(w, "felix_agent_tokens_total{kind=\"total\"} %d\n", s.TotalTokens)
+	fmt.Fprintln(w, "# TYPE felix_agent_cost_usd_total counter")
+	fmt.Fprintf(w, "felix_agent_cost_usd_total %f\n", s.CostUSD)
+	fmt.Fprintln(w, "# TYPE felix_agent_prompt_version gauge")
+	fmt.Fprintf(w, "felix_agent_prompt_version %d\n", s.PromptVersion)
 }

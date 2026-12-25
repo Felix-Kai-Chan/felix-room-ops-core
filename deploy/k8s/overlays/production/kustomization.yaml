@@ -1,0 +1,33 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: felix-production
+resources:
+  - namespace.yaml
+  - ../../base
+replicas:
+  - name: felix-server
+    count: 3
+images:
+  - name: ghcr.io/felix-kai-chan/felix-room-ops-core
+    newTag: stable
+patches:
+  - target:
+      kind: Ingress
+      name: felix-server
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: felix.example.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: felix.example.com
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: felix-server
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 3
+      - op: replace
+        path: /spec/maxReplicas
+        value: 20

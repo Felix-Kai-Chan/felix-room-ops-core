@@ -37,6 +37,18 @@ dry-run 草案、人工审批 API、run/审批/审计记录；Agent 玩家动作
 `review_coach`（只读复盘）。LLM 工程包含版本化 prompt、限流、重试、失败降级到确定性 rule planner、
 token/成本/质量指标；前端 Ops 面板已接入真实 `/agent/*` API。
 
+**M5.1 / M5.2 已完成**：Agent run/audit/policy 落 PG（`0003_m5_agent.sql`）；
+`action_keys` / `rate_limit_buckets` 增加周期清理；fencing token 写入校验与优雅停机秒级接管测试锁定；
+新增 16 条确定性 Agent Offline Eval（`scripts/m5-eval.sh`，CI 输出工具准确率与越权拦截率）；
+delegate 视角隔离测试确保只投影 `View(actorID)`；审批时校验 `phase/round/latest_seq` 快照，陈旧草案返回
+`agent_run_stale`，不会误提交。
+
+**M5.3 / M5.4 已完成**：`/metrics` 增加 Agent run/审批/降级/token/成本指标与告警规则
+（`deploy/observability/prometheus-rules.yaml`）；补充 `docs/benchmark.md`（压测基线、RTO、真实 fencing
+排障案例）；认证支持 `SESSION_SECRETS` 多密钥滚动轮换与 `POST /api/v1/auth/refresh`；
+`ADMIN_TOKEN` 保护 `/metrics`；新增 `cmd/migrate`、Docker 多二进制、K8s base/staging/production
+overlay、迁移 Job、HPA/PDB/NetworkPolicy 与 tag 触发的 GHCR 发布流水线。
+
 **前端控制台已启动（M3 并行）**：`web/` 暗黑控制台（Vite + React + Tailwind + shadcn/ui 风格），
 覆盖建房 / 独立游客视角切换 / Public·Mafia·Police 事件流 / WS 断线重连 seq 补发，
 以及真实 Agent 工具链 trace、dry-run 草案与人工审批。
@@ -71,7 +83,8 @@ internal/
 │   ├── planner.go           确定性 rule planner、fallback 与 LLM 输出解析
 │   ├── llm.go               OpenAI-compatible client、重试、token 桶
 │   ├── prompt.go            版本化 prompt registry 与渲染
-│   └── store.go             run/审计/委托策略存储（内存默认，可换 PG）
+│   ├── store.go             run/审计/委托策略存储（内存默认，可换 PG）
+│   └── agentstore/          PG run/audit/policy 持久化
 ├── gateway/                HTTP + WebSocket 接入层
 │   ├── auth.go             游客令牌（HMAC-SHA256）与按玩家令牌桶限流
 │   ├── gateway.go          REST 路由、鉴权、错误映射、请求日志与 metrics
@@ -159,7 +172,7 @@ npm run dev        # http://127.0.0.1:5175，代理 /api 与 WS 到 :10000
   REST 遇到 `lease_lost` / `route_forward_failed` / `route_unavailable` 自动重试（动作/建房沿用幂等键）。
 - 前端质量命令：`npm run typecheck` / `npm test` / `npm run build`（CI 已包含）。
 
-常用环境变量：`HTTP_ADDR`（`:10000`）、`DATABASE_URL`、`SESSION_SECRET`、`SESSION_TTL`（`24h`）、
+常用环境变量：`HTTP_ADDR`（`:10000`）、`DATABASE_URL`、`SESSION_SECRET`、`SESSION_SECRETS`（可选，首项签名，其余验签轮换）、`ADMIN_TOKEN`（保护 `/metrics`）、`SESSION_TTL`（`24h`）、
 `RATE_RPS`（`10`，<=0 关闭）、`RATE_BURST`（`20`）、`PHASE_DURATION`（`0` 关闭自动推进）、
 `CHECKPOINT_EVERY`（`16`）、`INBOX_SIZE`（`64`）、`PERSIST_TIMEOUT`（`5s`）、
 `WS_POLL_INTERVAL`（`100ms`）、`SHUTDOWN_TIMEOUT`（`10s`）。
@@ -216,7 +229,12 @@ AGENT_LLM_MODEL='gpt-4o-mini'       # 默认
 AGENT_RATE_RPS='2'                 # 每玩家 Agent run 限流
 AGENT_TIMEOUT='15s'
 AGENT_RUN_TTL='10m'                # 审批窗口
+CLEANUP_INTERVAL='5m'              # action_keys / rate_limit_buckets 清理周期
+ACTION_KEY_TTL='24h'
+RATE_LIMIT_BUCKET_TTL='1h'
 ```
+
+Agent Offline Eval：`scripts/m5-eval.sh`（16 条固定用例，输出工具/动作准确率与越权写拦截率）。
 
 LLM 失败会重试并自动降级到 rule planner，run 上标记 `degraded=true`；`ops_agent` 的配置建议始终是
 dry-run，不会修改运行中的进程。
