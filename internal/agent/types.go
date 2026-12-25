@@ -40,12 +40,14 @@ const (
 	RunExecuted         RunStatus = "executed"
 	RunFailed           RunStatus = "failed"
 	RunExpired          RunStatus = "expired"
+	RunStale            RunStatus = "stale"
 )
 
 var (
 	ErrRunNotFound     = errors.New("agent: run not found")
 	ErrRunNotPending   = errors.New("agent: run is not awaiting approval")
 	ErrRunExpired      = errors.New("agent: run approval expired")
+	ErrRunStale        = errors.New("agent: room changed since the draft was produced")
 	ErrNotRunOwner     = errors.New("agent: only the run owner can decide")
 	ErrToolNotAllowed  = errors.New("agent: tool is not whitelisted")
 	ErrInvalidToolArgs = errors.New("agent: invalid tool arguments")
@@ -134,6 +136,15 @@ type Usage struct {
 	Attempts         int     `json:"attempts"`
 }
 
+// RoomVersion freezes the room state a draft was produced against. Approval is
+// only valid while the room still matches this version.
+type RoomVersion struct {
+	Phase     string `json:"phase"`
+	Round     int    `json:"round"`
+	Finished  bool   `json:"finished"`
+	LatestSeq uint64 `json:"latest_seq"`
+}
+
 // Run is an auditable agent invocation.
 type Run struct {
 	ID            string      `json:"id"`
@@ -144,6 +155,7 @@ type Run struct {
 	Mode          string      `json:"mode,omitempty"`
 	Fallback      string      `json:"fallback,omitempty"`
 	Status        RunStatus   `json:"status"`
+	RoomVersion   RoomVersion `json:"room_version"`
 	Draft         *Draft      `json:"draft,omitempty"`
 	Decision      *Decision   `json:"decision,omitempty"`
 	Event         *room.Event `json:"event,omitempty"`

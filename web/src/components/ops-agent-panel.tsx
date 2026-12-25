@@ -57,6 +57,7 @@ const STATUS_META: Record<string, { label: string; badge: 'warning' | 'success' 
   executed: { label: '已执行', badge: 'success' },
   failed: { label: '失败', badge: 'destructive' },
   expired: { label: '已过期', badge: 'muted' },
+  stale: { label: '已陈旧', badge: 'warning' },
 }
 
 const SCENARIOS: { value: AgentScenario; label: string; hint: string }[] = [

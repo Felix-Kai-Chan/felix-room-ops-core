@@ -126,6 +126,7 @@ export type AgentRunStatus =
   | 'executed'
   | 'failed'
   | 'expired'
+  | 'stale'
 
 export interface AgentToolSpec {
   name: string
@@ -186,6 +187,13 @@ export interface AgentUsage {
   attempts: number
 }
 
+export interface AgentRoomVersion {
+  phase: string
+  round: number
+  finished: boolean
+  latest_seq: number
+}
+
 export interface AgentRun {
   id: string
   room_id: string
@@ -195,6 +203,7 @@ export interface AgentRun {
   mode?: string
   fallback?: string
   status: AgentRunStatus | string
+  room_version: AgentRoomVersion
   draft?: AgentDraft
   decision?: AgentDecision
   event?: RoomEvent

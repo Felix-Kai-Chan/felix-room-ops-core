@@ -243,14 +243,20 @@ func (s *Service) CreateRun(ctx context.Context, roomID, actorID string, req Cre
 	}
 	now := s.now()
 	run := Run{
-		ID:            newID("run"),
-		RoomID:        roomID,
-		PlayerID:      actorID,
-		ViewerID:      actorID,
-		Scenario:      req.Scenario,
-		Mode:          normalizeMode(req.Mode),
-		Fallback:      req.Fallback,
-		Status:        RunExecuted,
+		ID:       newID("run"),
+		RoomID:   roomID,
+		PlayerID: actorID,
+		ViewerID: actorID,
+		Scenario: req.Scenario,
+		Mode:     normalizeMode(req.Mode),
+		Fallback: req.Fallback,
+		Status:   RunExecuted,
+		RoomVersion: RoomVersion{
+			Phase:     string(status.Phase),
+			Round:     status.Round,
+			Finished:  status.Finished,
+			LatestSeq: status.LatestSeq,
+		},
 		Draft:         &draft,
 		ToolCalls:     calls,
 		Usage:         usage,
@@ -400,6 +406,46 @@ func (s *Service) Decide(ctx context.Context, actorID, runID string, req Decisio
 	kind := strings.ToLower(strings.TrimSpace(req.Kind))
 	if kind != "approve" && kind != "reject" {
 		return run, fmt.Errorf("%w: kind must be approve or reject", ErrInvalidRequest)
+	}
+	if kind == "approve" {
+		handle, err := s.backend.Route(ctx, run.RoomID)
+		if err != nil {
+			return run, err
+		}
+		status, err := handle.Status(ctx)
+		if err != nil {
+			return run, err
+		}
+		if roomVersionChanged(run.RoomVersion, status) {
+			updated, updateErr := s.store.UpdateRun(ctx, runID, func(r *Run) error {
+				if r.Status != RunAwaitingApproval {
+					return ErrRunNotPending
+				}
+				r.Status = RunStale
+				r.Error = "room changed since the draft was produced"
+				r.UpdatedAt = s.now()
+				return nil
+			})
+			if updateErr != nil {
+				return Run{}, updateErr
+			}
+			s.stats.failed.Add(1)
+			s.stats.awaitingApproval.Add(-1)
+			s.audit(ctx, AuditEntry{
+				RoomID: run.RoomID, RunID: run.ID, ActorID: actorID, ViewerID: run.ViewerID,
+				Scenario: run.Scenario, Action: "stale_rejected", DraftKind: draftKind(run.Draft),
+				Summary: draftSummary(run.Draft), Note: req.Note,
+				Detail: map[string]any{
+					"draft_phase":   run.RoomVersion.Phase,
+					"draft_round":   run.RoomVersion.Round,
+					"draft_seq":     run.RoomVersion.LatestSeq,
+					"current_phase": string(status.Phase),
+					"current_round": status.Round,
+					"current_seq":   status.LatestSeq,
+				},
+			})
+			return updated, ErrRunStale
+		}
 	}
 	now := s.now()
 	decision := Decision{Kind: kind, ActorID: actorID, ViewerID: run.ViewerID, Note: req.Note, At: now}
@@ -557,6 +603,13 @@ func (s *Service) audit(ctx context.Context, entry AuditEntry) {
 		"draft_kind", entry.DraftKind,
 		"note", entry.Note,
 	)
+}
+
+func roomVersionChanged(draft RoomVersion, current room.Status) bool {
+	return draft.Phase != string(current.Phase) ||
+		draft.Round != current.Round ||
+		draft.Finished != current.Finished ||
+		draft.LatestSeq != current.LatestSeq
 }
 
 func normalizeScenario(s string) string {

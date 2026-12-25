@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 
 	"felix-room-ops-core/internal/engine"
 	"felix-room-ops-core/internal/lobby"
+	"felix-room-ops-core/internal/room"
 	"felix-room-ops-core/internal/ruleset/killer3"
 	"felix-room-ops-core/internal/store"
 )
@@ -189,6 +191,52 @@ func TestM3_GatewayForwardsRoomsAndTakesOverAfterOwnerLoss(t *testing.T) {
 	}
 	if lease, err := pg.GetLease(ctx, info.RoomID); err != nil || lease.InstanceID != "A-"+suffix {
 		t.Fatalf("lease after gateway takeover = %+v err=%v", lease, err)
+	}
+
+	// Simulate a client that was connected through the old owner: the proxied
+	// socket breaks when B disappears, then reconnect to A must backfill the
+	// event produced before the move instead of silently losing it.
+	resp, data = postJSON(t, a.endpoint+"/api/v1/rooms/"+info.RoomID+"/advance", players[0].Token, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("advance before reconnect status=%d body=%s", resp.StatusCode, data)
+	}
+	var advanced struct {
+		Events []room.Event `json:"events"`
+	}
+	if err := json.Unmarshal(data, &advanced); err != nil || len(advanced.Events) == 0 {
+		t.Fatalf("advance decode = %+v err=%v body=%s", advanced, err, data)
+	}
+	lastSeq := advanced.Events[len(advanced.Events)-1].Seq
+	wsURL = wsEndpoint + "/api/v1/rooms/" + info.RoomID + "/ws?token=" + url.QueryEscape(players[0].Token) + "&after=" + strconv.FormatUint(lastSeq-1, 10)
+	conn2, wsResp, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		status := 0
+		if wsResp != nil {
+			status = wsResp.StatusCode
+		}
+		t.Fatalf("reconnect websocket after owner move: %v (status=%d)", err, status)
+	}
+	defer conn2.Close()
+	_ = conn2.SetReadDeadline(time.Now().Add(5 * time.Second))
+	var welcome2 wsFrame
+	if err := conn2.ReadJSON(&welcome2); err != nil || welcome2.Type != "welcome" {
+		t.Fatalf("reconnect welcome = %+v err=%v", welcome2, err)
+	}
+	found := false
+	for !found {
+		var frame wsFrame
+		_ = conn2.SetReadDeadline(time.Now().Add(5 * time.Second))
+		if err := conn2.ReadJSON(&frame); err != nil {
+			t.Fatalf("reconnect backfill read: %v", err)
+		}
+		if frame.Type != "events" {
+			continue
+		}
+		for _, ev := range frame.Events {
+			if ev.Seq == lastSeq {
+				found = true
+			}
+		}
 	}
 }
 

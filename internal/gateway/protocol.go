@@ -67,6 +67,8 @@ func classifyError(err error) (int, APIError) {
 		return http.StatusConflict, APIError{Code: "agent_run_not_pending", Message: "agent run is not awaiting approval"}
 	case errors.Is(err, agent.ErrRunExpired):
 		return http.StatusGone, APIError{Code: "agent_run_expired", Message: "agent approval window expired"}
+	case errors.Is(err, agent.ErrRunStale):
+		return http.StatusConflict, APIError{Code: "agent_run_stale", Message: "room changed since the draft was produced"}
 	case errors.Is(err, agent.ErrNotRunOwner):
 		return http.StatusForbidden, APIError{Code: "agent_not_owner", Message: "only the run owner can decide"}
 	case errors.Is(err, agent.ErrRateLimited):

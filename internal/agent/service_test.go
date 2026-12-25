@@ -246,6 +246,95 @@ func (f *flakyLLM) Complete(context.Context, string, LLMOptions) (string, Usage,
 	return `{"action":null,"reason":"ok"}`, Usage{PromptTokens: 2, CompletionTokens: 3, TotalTokens: 5}, nil
 }
 
+func TestService_StaleApprovalRejected(t *testing.T) {
+	ctx := context.Background()
+	svc, mgr, info := testService(t, Options{})
+	run, err := svc.CreateRun(ctx, info.RoomID, "p0", CreateRunRequest{Scenario: ScenarioOps})
+	if err != nil {
+		t.Fatalf("CreateRun: %v", err)
+	}
+	handle, err := mgr.Route(ctx, info.RoomID)
+	if err != nil {
+		t.Fatalf("Route: %v", err)
+	}
+	if _, err := handle.Advance(ctx); err != nil {
+		t.Fatalf("Advance: %v", err)
+	}
+	updated, err := svc.Decide(ctx, "p0", run.ID, DecisionRequest{Kind: "approve"})
+	if !errors.Is(err, ErrRunStale) {
+		t.Fatalf("stale approve error = %v, want ErrRunStale", err)
+	}
+	if updated.Status != RunStale {
+		t.Fatalf("stale run status = %s, want stale", updated.Status)
+	}
+	audit, err := svc.ListAudit(ctx, "p0", info.RoomID, 20)
+	if err != nil {
+		t.Fatalf("ListAudit: %v", err)
+	}
+	found := false
+	for _, entry := range audit {
+		if entry.Action == "stale_rejected" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("stale_rejected audit missing: %+v", audit)
+	}
+}
+
+func TestService_DelegateUsesSeatViewOnly(t *testing.T) {
+	ctx := context.Background()
+	svc, mgr, info := testService(t, Options{})
+	handle, err := mgr.Route(ctx, info.RoomID)
+	if err != nil {
+		t.Fatalf("Route: %v", err)
+	}
+	actor := ""
+	for _, id := range []string{"p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"} {
+		v, err := handle.View(ctx, id)
+		if err != nil {
+			t.Fatalf("View %s: %v", id, err)
+		}
+		if v.Viewer.Role == killer3.RoleCivilian {
+			actor = id
+			break
+		}
+	}
+	if actor == "" {
+		t.Fatal("no civilian actor found")
+	}
+	run, err := svc.CreateRun(ctx, info.RoomID, actor, CreateRunRequest{Scenario: ScenarioDelegate})
+	if err != nil {
+		t.Fatalf("CreateRun: %v", err)
+	}
+	var got *engine.View
+	for i := range run.ToolCalls {
+		call := &run.ToolCalls[i]
+		if call.Name != "get_room_view" {
+			continue
+		}
+		view, ok := call.Result.(engine.View)
+		if !ok {
+			t.Fatalf("get_room_view result type = %T", call.Result)
+		}
+		got = &view
+		if call.Args["viewer_id"] != actor {
+			t.Fatalf("tool viewer_id = %v, want %s", call.Args["viewer_id"], actor)
+		}
+	}
+	if got == nil {
+		t.Fatal("get_room_view tool call missing")
+	}
+	if got.ViewerID != actor || got.Viewer.Role != killer3.RoleCivilian {
+		t.Fatalf("viewer projection = %+v, want actor %s civilian", got, actor)
+	}
+	for _, p := range got.Players {
+		if p.ID != actor && p.Role != "" {
+			t.Fatalf("seat view leaked role for %s: %q", p.ID, p.Role)
+		}
+	}
+}
+
 func findActorAction(t *testing.T, ctx context.Context, handle lobby.RoomHandle) (actor, actionType, target string) {
 	t.Helper()
 	for _, id := range []string{"p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"} {
