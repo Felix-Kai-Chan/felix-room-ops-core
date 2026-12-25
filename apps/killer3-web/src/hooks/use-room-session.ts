@@ -84,7 +84,6 @@ export function useRoomSession() {
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reconnectAttemptRef = useRef(0)
   const demoStartedRef = useRef(false)
-  const demoModeRef = useRef(new URLSearchParams(window.location.search).get(APP_CONFIG.demoFlag) === APP_CONFIG.demoValue)
 
   function readCurrent(): { meta: SessionMeta; identity: Identity } | null {
     const m = metaRef.current
@@ -505,16 +504,17 @@ export function useRoomSession() {
 
   useEffect(() => {
     mountedRef.current = true
-    const saved = loadPersisted()
+    const params = new URLSearchParams(window.location.search)
+    const demo = params.get(APP_CONFIG.demoFlag)
+    const saved = demo === APP_CONFIG.demoValue ? null : loadPersisted()
     if (!saved) {
-      const params = new URLSearchParams(window.location.search)
-      const demo = params.get(APP_CONFIG.demoFlag)
       if (demo === APP_CONFIG.demoValue) {
         if (demoStartedRef.current) {
           setBooting(false)
           return
         }
         demoStartedRef.current = true
+        clearPersisted()
         const seats = Math.max(2, Math.min(12, Number(params.get(APP_CONFIG.seatsFlag)) || APP_CONFIG.defaultSeats))
         void createRoom({ ruleSet: APP_CONFIG.ruleset, seats: Math.max(6, seats) })
           .catch(() => undefined)
@@ -562,20 +562,6 @@ export function useRoomSession() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  // Keep the one-click demo moving even when the backend has PHASE_DURATION=0.
-  useEffect(() => {
-    if (!demoModeRef.current || !view || view.finished) return
-    const timer = window.setInterval(() => {
-      const cur = readCurrent()
-      if (!cur) return
-      void api.advance(cur.identity.token, cur.meta.roomId)
-        .then(() => refreshView({ silent: true }))
-        .catch(() => undefined)
-    }, 9000)
-    return () => window.clearInterval(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view?.phase, view?.finished])
 
   const missingSeq = Math.max(0, serverSeq - cursorSeq)
 

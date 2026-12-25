@@ -11,7 +11,7 @@ interface CommentaryScrollProps {
 
 export function CommentaryScroll({ entries, loading, error, onRefresh }: CommentaryScrollProps) {
   return (
-    <section className="paper-card flex min-h-0 flex-col rounded-xl">
+    <section className="paper-card flex h-[340px] min-h-0 flex-col rounded-xl lg:h-full">
       <header className="flex items-center justify-between border-b border-gold/35 px-4 py-3">
         <div className="flex items-center gap-2">
           <Feather className="h-4 w-4 text-gold-deep" />

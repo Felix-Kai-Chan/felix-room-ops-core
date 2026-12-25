@@ -13,7 +13,7 @@ function number(value: unknown, fallback: number): number {
 
 export const APP_CONFIG = {
   ruleset: text(env.VITE_GAME_RULESET, 'killer3'),
-  defaultSeats: Math.max(6, Math.min(12, number(env.VITE_DEFAULT_SEATS, 9))),
+  defaultSeats: Math.max(6, Math.min(12, number(env.VITE_DEFAULT_SEATS, 12))),
   demoFlag: text(env.VITE_DEMO_FLAG, 'demo'),
   demoValue: text(env.VITE_DEMO_VALUE, '1'),
   seatsFlag: text(env.VITE_SEATS_FLAG, 'seats'),

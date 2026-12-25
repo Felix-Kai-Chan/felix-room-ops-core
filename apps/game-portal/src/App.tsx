@@ -31,7 +31,7 @@ const GAMES: GameEntry[] = [
     id: 'killer3',
     title: '杀手 3.0',
     subtitle: '天黑请闭眼',
-    tag: '9 人 · 警匪档案',
+    tag: '12 人 · 警匪档案',
     description: '做旧卷宗、警徽蓝、红色结案章。杀手、警察、医生、狙击手在同一份档案里交错行动。',
     image: '/cover-killer3.jpg',
     base: PORTAL_CONFIG.killer3Url,

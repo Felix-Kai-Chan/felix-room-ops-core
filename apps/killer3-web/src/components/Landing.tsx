@@ -11,7 +11,7 @@ interface LandingProps {
 }
 
 export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: LandingProps) {
-  const [seats, setSeats] = useState(9)
+  const [seats, setSeats] = useState(12)
   const [roomId, setRoomId] = useState('')
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 py-8">
@@ -37,7 +37,7 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
             档案已经开封，<br /><span className="text-crimson">凶手就在名单里。</span>
           </h1>
           <p className="mt-5 max-w-xl text-sm leading-7 text-mutedink">
-            杀手、警察、医生、狙击手与平民，九个身份写进同一份卷宗。
+            杀手、警察、医生、狙击手与平民，十二个身份写进同一份卷宗。
             夜间行动、交叉证词、投票结案——这里只服务《杀手 3.0》档案桌。
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
@@ -56,7 +56,7 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
             {[6, 9, 12].map((n) => (
               <button key={n} type="button" onClick={() => setSeats(n)} className={cn('border px-2.5 py-1', seats === n ? 'border-inkblue bg-inkblue text-ivory' : 'border-mutedink/40 bg-ivory text-mutedink')}>{n}</button>
             ))}
-            <span className="ml-1 text-mutedink/65">默认 9 人经典档案</span>
+            <span className="ml-1 text-mutedink/65">默认 12 人标准档案</span>
           </div>
         </section>
 

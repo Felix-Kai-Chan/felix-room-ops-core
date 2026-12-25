@@ -120,22 +120,73 @@ func (*RulePlanner) coachDraft(in PlanInput) Draft {
 }
 
 func (*RulePlanner) commentaryDraft(in PlanInput) Draft {
-	counts := map[string]int{}
+	nightActions, votes := 0, 0
 	for _, ev := range in.Events {
-		counts[string(ev.Type)]++
-	}
-	outcome := "对局进行中"
-	if in.Status.Finished {
-		outcome = "对局结束"
-		if in.Status.Winner != "" {
-			outcome += "，胜方=" + string(in.Status.Winner)
+		if ev.Action == nil {
+			continue
 		}
+		if ev.Action.Type == "vote" {
+			votes++
+		} else {
+			nightActions++
+		}
+	}
+
+	phase := string(in.Status.Phase)
+	phaseLabel := "牌桌"
+	flavor := "众人交换着眼神，等待下一步动静。"
+	switch phase {
+	case "night":
+		phaseLabel = "夜幕"
+		flavor = "夜色压低了声音，夜间行动已经悄然落笔。"
+		if nightActions > 0 {
+			flavor = "夜色压低了声音，几道黑影已经把目标写进暗账。"
+		}
+	case "announce":
+		phaseLabel = "天亮"
+		flavor = "天光推开窗，昨夜留下的痕迹开始被逐条摆上桌面。"
+	case "last_words":
+		phaseLabel = "遗言"
+		flavor = "离席者留下最后一段话，牌桌上的风向随之改变。"
+	case "speech", "discussion":
+		phaseLabel = "发言"
+		flavor = "每个人都在试探、站边，试图把自己的怀疑塞进别人的耳朵。"
+	case "vote":
+		phaseLabel = "公投"
+		flavor = "发言收束，所有目光都落到票线上。"
+		if votes > 0 {
+			flavor = "票线已经铺开，公投的每一票都在改写下一幕。"
+		}
+	case "vote_pk", "pk":
+		phaseLabel = "平票对决"
+		flavor = "第一轮没有分出胜负，平票者被重新推回聚光灯下。"
+	case "check_winner":
+		phaseLabel = "结算"
+		flavor = "牌桌暂时安静，胜负条件正在被逐项核对。"
+	case "hunter_shoot":
+		phaseLabel = "枪响"
+		flavor = "猎人抬起枪口，最后一发子弹将决定谁陪他离席。"
+	case "finished":
+		phaseLabel = "终局"
+		flavor = "帷幕落下，所有伏笔都在最后一刻收束。"
+	}
+
+	outcome := fmt.Sprintf("第 %d 回合 · %s", in.Status.Round, phaseLabel)
+	if in.Status.Finished {
+		outcome = "终局"
+		if in.Status.Winner != "" {
+			outcome += " · 胜方 " + string(in.Status.Winner)
+		}
+	}
+	summary := fmt.Sprintf("说书人旁白：%s。%s", outcome, flavor)
+	if votes > 0 && phase != "vote" && phase != "vote_pk" {
+		summary += fmt.Sprintf(" 目前已经记下 %d 张公投票。", votes)
 	}
 	return Draft{
 		ID:         "draft-" + in.Status.RoomID + "-cast",
 		Kind:       "report",
-		Summary:    fmt.Sprintf("AI 解说：%s，当前 %s / 第 %d 回合，已产生 %d 条公开事件。", outcome, in.Status.Phase, in.Status.Round, len(in.Events)),
-		Reason:     fmt.Sprintf("event_counts=%v", counts),
+		Summary:    summary,
+		Reason:     "只读旁白 · 仅基于公开事件，不展示隐藏身份",
 		Confidence: 0.72,
 	}
 }

@@ -6,17 +6,15 @@ import {
   LogOut,
   Moon,
   RefreshCw,
-  ScrollText,
-  Unplug,
   Wifi,
   WifiOff,
 } from 'lucide-react'
-import { toast } from 'sonner'
 
 import { AdRewardDialog } from '@/components/AdRewardDialog'
 import { ActionBar } from '@/components/ActionBar'
 import { CommentaryScroll } from '@/components/CommentaryScroll'
 import { EventFeed } from '@/components/EventFeed'
+import { DemoStoryPanel } from '@/components/DemoStoryPanel'
 import { Landing } from '@/components/Landing'
 import { MatchmakingDialog } from '@/components/MatchmakingDialog'
 import { PhaseBanner } from '@/components/PhaseBanner'
@@ -24,6 +22,7 @@ import { ConfidentialDossier } from '@/components/ConfidentialDossier'
 import { SeatBoard } from '@/components/SeatBoard'
 import { SpectateScreen } from '@/components/SpectateScreen'
 import { useCommentary } from '@/hooks/use-commentary'
+import { useDemoDirector } from '@/hooks/use-demo-director'
 import { useRoomSession } from '@/hooks/use-room-session'
 import * as api from '@/lib/api'
 import { APP_CONFIG } from '@/lib/config'
@@ -34,13 +33,14 @@ import { phaseMeta } from '@/lib/killer3'
 
 export default function App() {
   const session = useRoomSession()
+  const [demoRequested, setDemoRequested] = useState(() => new URLSearchParams(window.location.search).get(APP_CONFIG.demoFlag) === APP_CONFIG.demoValue)
+  const demoStory = useDemoDirector({ enabled: demoRequested, roomId: session.roomId, identities: session.identities })
   const [pending, setPending] = useState<ViewerActionSpec | null>(null)
   const [matchOpen, setMatchOpen] = useState(false)
   const [adOpen, setAdOpen] = useState(false)
   const [spectateRoom, setSpectateRoom] = useState<string | null>(null)
   const [wallet, setWallet] = useState<Wallet | null>(null)
   const [adToken, setAdToken] = useState<string | null>(null)
-  const [simulating, setSimulating] = useState(false)
 
   const isNight = session.view?.phase === 'night'
 
@@ -81,21 +81,6 @@ export default function App() {
     await session.adoptMatched(roomId, guest)
   }
 
-  function simulateDrop() {
-    if (session.conn === 'offline') {
-      session.reconnect()
-      toast.info('正在重连', { description: '服务端会从 afterSeq 补发遗漏事件' })
-      return
-    }
-    session.disconnect()
-    setSimulating(true)
-    toast.warning('已模拟断线', { description: '2.5 秒后自动重连并补发；期间可尝试推进阶段' })
-    window.setTimeout(() => {
-      session.reconnect()
-      setSimulating(false)
-    }, 2500)
-  }
-
   async function ensureAdToken(): Promise<string> {
     if (activeToken) return activeToken
     if (adToken) return adToken
@@ -124,7 +109,7 @@ export default function App() {
   if (!session.meta) {
     return (
       <>
-        <Landing busy={session.creating} onCreate={(seats) => void session.createRoom({ ruleSet: APP_CONFIG.ruleset, seats })} onDemo={() => void session.createRoom({ ruleSet: APP_CONFIG.ruleset, seats: APP_CONFIG.defaultSeats })} onMatch={() => setMatchOpen(true)} onSpectate={setSpectateRoom} />
+        <Landing busy={session.creating} onCreate={(seats) => { setDemoRequested(false); void session.createRoom({ ruleSet: APP_CONFIG.ruleset, seats }) }} onDemo={() => { setDemoRequested(true); void session.createRoom({ ruleSet: APP_CONFIG.ruleset, seats: APP_CONFIG.defaultSeats }) }} onMatch={() => setMatchOpen(true)} onSpectate={setSpectateRoom} />
         <MatchmakingDialog open={matchOpen} onClose={() => setMatchOpen(false)} onMatched={(g, roomId) => void onMatched(g, roomId)} />
       </>
     )
@@ -167,9 +152,6 @@ export default function App() {
           <button type="button" onClick={() => setAdOpen(true)} className="inline-flex items-center gap-1.5 rounded-full border border-gold/45 bg-ivory/65 px-3 py-1.5 text-[10px] text-gold-deep hover:bg-ivory">
             <Coins className="h-3 w-3" /> {wallet ? `${wallet.points} 积分` : '看广告领积分'}
           </button>
-          <button type="button" onClick={() => void simulateDrop()} disabled={simulating} className="inline-flex items-center gap-1.5 rounded-full border border-crimson/30 bg-crimson/5 px-3 py-1.5 text-[10px] text-crimson hover:bg-crimson/10 disabled:opacity-60">
-            <Unplug className="h-3 w-3" /> {simulating ? '断线中…' : session.conn === 'offline' ? '重连并补发' : '模拟断线'}
-          </button>
           <button type="button" onClick={session.leaveSession} className="inline-flex items-center gap-1.5 rounded-full border border-gold/35 bg-ivory/55 px-3 py-1.5 text-[10px] text-mutedink hover:text-ink">
             <LogOut className="h-3 w-3" /> 离席
           </button>
@@ -189,6 +171,8 @@ export default function App() {
       </div>
 
       <PhaseBanner view={view} />
+
+      {demoStory && <DemoStoryPanel story={demoStory} />}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <main className="min-w-0 space-y-4">
@@ -210,14 +194,9 @@ export default function App() {
           </div>
         </main>
 
-        <aside className="flex min-h-[560px] flex-col gap-4 lg:h-[calc(100vh-170px)]">
+        <aside className="grid min-h-[560px] gap-4 lg:h-[calc(100vh-170px)] lg:grid-rows-2">
           <CommentaryScroll entries={commentary.entries} loading={commentary.loading} error={commentary.error} onRefresh={() => void commentary.refresh()} />
           <EventFeed view={view} events={session.events} />
-          <div className="paper-card rounded-xl px-4 py-3 text-[10px] leading-5 text-mutedink">
-            <div className="flex items-center gap-1 text-ink"><ScrollText className="h-3.5 w-3.5 text-gold-deep" /> 断线补发演示</div>
-            <p className="mt-1">点击“模拟断线”，2.5 秒后自动重连；服务端按 afterSeq 补发遗漏事件，案件记录会标记“补发”。</p>
-            <p className="mt-1 font-code text-[9px]">cursor #{session.cursorSeq} · server #{session.serverSeq} · missing {session.missingSeq}</p>
-          </div>
         </aside>
       </div>
 

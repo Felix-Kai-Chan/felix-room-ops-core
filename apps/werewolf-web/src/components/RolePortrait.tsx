@@ -4,7 +4,7 @@ const PORTRAITS: Record<string, string> = {
   wolf: '/roles/wolf.jpg',
   seer: '/roles/seer.jpg',
   witch: '/roles/witch.jpg',
-  hunter: '/roles/hunter.svg',
+  hunter: '/roles/hunter.jpg',
   idiot: '/roles/idiot.jpg',
   villager: '/roles/villager.jpg',
 }

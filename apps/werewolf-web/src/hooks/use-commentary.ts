@@ -19,7 +19,7 @@ function toEntry(run: AgentRun): CommentaryEntry | null {
     id: run.id,
     seq: run.room_version?.latest_seq ?? 0,
     text,
-    reason: run.draft?.reason,
+    reason: run.draft?.reason && !run.draft.reason.includes('event_counts=') ? run.draft.reason : undefined,
     at: run.created_at,
     confidence: run.draft?.confidence,
   }
@@ -31,6 +31,9 @@ export function useCommentary(token: string | null, roomId: string | null, curso
   const [error, setError] = useState<string | null>(null)
   const seenRef = useRef(new Set<string>())
   const lastRunRef = useRef(0)
+  const lastCommentSeqRef = useRef(0)
+  const cursorRef = useRef(cursorSeq)
+  cursorRef.current = cursorSeq
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const append = useCallback((runs: AgentRun[]) => {
@@ -64,6 +67,7 @@ export function useCommentary(token: string | null, roomId: string | null, curso
     try {
       const run = await api.createAgentRun(token, roomId, { scenario: 'commentary' })
       lastRunRef.current = Date.now()
+      lastCommentSeqRef.current = cursorRef.current
       append([run])
     } catch (err) {
       setError(api.describeApiError(err))
@@ -81,9 +85,12 @@ export function useCommentary(token: string | null, roomId: string | null, curso
   useEffect(() => {
     if (!token || !roomId) return
     if (timerRef.current) clearTimeout(timerRef.current)
-    const delay = Math.max(1500, 8000 - (Date.now() - lastRunRef.current))
+    // Fixed cadence: one narration per new public-event batch, at most
+    // roughly once every 4.5 seconds.
+    if (cursorSeq <= lastCommentSeqRef.current) return
+    const delay = Math.max(1200, 4500 - (Date.now() - lastRunRef.current))
     timerRef.current = setTimeout(() => {
-      if (Date.now() - lastRunRef.current >= 8000) void refresh()
+      if (Date.now() - lastRunRef.current >= 4500) void refresh()
     }, delay)
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current)
