@@ -7,8 +7,12 @@ resources:
 replicas:
   - name: felix-server
     count: 1
+  - name: felix-web
+    count: 1
 images:
   - name: ghcr.io/felix-kai-chan/felix-room-ops-core
+    newTag: staging
+  - name: ghcr.io/felix-kai-chan/felix-room-ops-core-web
     newTag: staging
 patches:
   - target:

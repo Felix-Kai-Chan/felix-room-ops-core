@@ -9,6 +9,7 @@ namespace, replica count, image tag and host.
 
 | 文件 | API/对象 | 官方模板 | 可改参数 |
 |---|---|---|---|
+| `frontend-deployment.yaml` / `frontend-service.yaml` | `apps/v1 Deployment` / `v1 Service` | Deployment/Service | web image、replicas、Nginx 端口 |
 | `deployment.yaml` | `apps/v1 Deployment` | Deployment | image、replicas、resources、探针、`INSTANCE_ENDPOINT` |
 | `service.yaml` | `v1 Service` | Service | port、selector |
 | `ingress.yaml` | `networking.k8s.io/v1 Ingress` | Ingress | host、TLS secret、WebSocket 超时注解 |
@@ -46,6 +47,8 @@ only reachable from the `monitoring` namespace by default via NetworkPolicy.
 ```bash
 kubectl -n felix-production set image deploy/felix-server \
   server=ghcr.io/felix-kai-chan/felix-room-ops-core:v1.2.3
+kubectl -n felix-production set image deploy/felix-web \
+  web=ghcr.io/felix-kai-chan/felix-room-ops-core-web:v1.2.3
 kubectl -n felix-production rollout status deploy/felix-server
 kubectl -n felix-production rollout undo deploy/felix-server
 ```

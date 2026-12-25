@@ -63,9 +63,26 @@ overlay、迁移 Job、HPA/PDB/NetworkPolicy 与 tag 触发的 GHCR 发布流水
 `GET /api/v1/auth/oidc/login` 走标准 Authorization Code Flow；回调验证 ID Token 并 upsert `users` 表，
 再签发与 guest 相同的 HMAC session。`users` 表迁移在 `0004_users.sql`，会话仍支持多密钥轮换。
 
+**只读管理后台 API**：`GET /api/v1/admin/rooms`、`GET /api/v1/admin/users`，使用 `ADMIN_TOKEN`
+保护；暂不提供写操作，避免在 RBAC/审计模型定稿前放开后台 CRUD。
+
 **M5.5 已完成**：`scripts/soak.sh`、`scripts/backup-restore.sh`、`docs/slo.md`、`docs/runbook.md`；
 `docs/demo/` 下有 owner 切换与 Agent 审批两个 GIF；`deploy/observability/` 提供 kube-prometheus-stack
 / Loki / Promtail values、Grafana dashboard 和告警规则。
+
+**P0 完善**：可选 OTLP/HTTP tracing（HTTP → Agent → tool → approval，trace header 跨 owner 转发）；
+`scripts/chaos.sh`、`scripts/k8s-validate.sh`、`scripts/staging-smoke.sh`；Playwright UI 录屏脚本
+（`web/e2e/record-demo.mjs` + `tools/pngtogif`）。
+
+**P2 支撑**：只读管理 API `GET /api/v1/admin/rooms`、`GET /api/v1/admin/users`（ADMIN_TOKEN）；
+不提前开放后台 CRUD / 商城 / 社交 / 多区域 active-active。
+
+**M6.1 首切片**：匹配队列（`POST /api/v1/matchmaking/join`、`DELETE .../leave`、`GET .../status`），
+满员自动建房；观战只读投影 `GET /api/v1/rooms/{id}/spectate`；用户表增加 `role`（player/admin/support）；
+前端 `?demo=1` 自动登录。
+
+**M6.2 首切片**：checkpoint compaction，清理历史快照只保留每房间最新 checkpoint，降低恢复与存储成本；
+持续清理 action_keys / rate_limit_buckets。
 
 **前端控制台已启动（M3 并行）**：`web/` 暗黑控制台（Vite + React + Tailwind + shadcn/ui 风格），
 覆盖建房 / 独立游客视角切换 / Public·Mafia·Police 事件流 / WS 断线重连 seq 补发，
@@ -137,6 +154,27 @@ internal/
         └── snapshot.go     Snapshot / Restore
 ```
 
+## 一键启动 / 登录
+
+```bash
+# 本地：自动启动 PG（Docker 可用时）、后端、前端，并打开 ?demo=1 自动建房登录
+./scripts/dev.sh
+
+# 只想起服务不打开浏览器
+OPEN=0 ./scripts/dev.sh --no-open
+
+# 本地 kind：自动创建集群、Postgres、secret、前后端镜像并部署
+./scripts/k8s-local.sh
+
+# 已有集群：部署 staging（需先创建 namespace + felix-secrets）
+./scripts/k8s.sh deploy staging
+
+# Kubernetes：port-forward 前端，并打开自动登录 demo
+./scripts/k8s.sh login staging
+```
+
+`?demo=1&seats=6` 会让前端自动申请 6 个游客身份、建房并连 WS，不需要手点登录。
+
 ## 运行
 
 ```bash
@@ -190,7 +228,7 @@ npm run dev        # http://127.0.0.1:5175，代理 /api 与 WS 到 :10000
   REST 遇到 `lease_lost` / `route_forward_failed` / `route_unavailable` 自动重试（动作/建房沿用幂等键）。
 - 前端质量命令：`npm run typecheck` / `npm test` / `npm run build`（CI 已包含）。
 
-常用环境变量：`HTTP_ADDR`（`:10000`）、`DATABASE_URL`、`SESSION_SECRET`、`SESSION_SECRETS`（可选，首项签名，其余验签轮换）、`ADMIN_TOKEN`（保护 `/metrics`）、`SESSION_TTL`（`24h`）、`OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` / `OIDC_REDIRECT_URL`（可选真实账号 OIDC 登录）、
+常用环境变量：`HTTP_ADDR`（`:10000`）、`DATABASE_URL`、`SESSION_SECRET`、`SESSION_SECRETS`（可选，首项签名，其余验签轮换）、`ADMIN_TOKEN`（保护 `/metrics`）、`SESSION_TTL`（`24h`）、`OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` / `OIDC_REDIRECT_URL`（可选真实账号 OIDC 登录）、`OTEL_EXPORTER_OTLP_ENDPOINT`（可选 OTLP/HTTP tracing）、
 `RATE_RPS`（`10`，<=0 关闭）、`RATE_BURST`（`20`）、`PHASE_DURATION`（`0` 关闭自动推进）、
 `CHECKPOINT_EVERY`（`16`）、`INBOX_SIZE`（`64`）、`PERSIST_TIMEOUT`（`5s`）、
 `WS_POLL_INTERVAL`（`100ms`）、`SHUTDOWN_TIMEOUT`（`10s`）。

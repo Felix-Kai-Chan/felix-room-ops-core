@@ -474,6 +474,19 @@ export function useRoomSession() {
     mountedRef.current = true
     const saved = loadPersisted()
     if (!saved) {
+      const demo = new URLSearchParams(window.location.search).get('demo')
+      if (demo === '1' || demo === 'room') {
+        const seats = Math.max(2, Math.min(12, Number(new URLSearchParams(window.location.search).get('seats')) || 6))
+        void createRoom({ ruleSet: 'killer3', seats })
+          .catch(() => undefined)
+          .finally(() => {
+            if (mountedRef.current) setBooting(false)
+          })
+        return () => {
+          mountedRef.current = false
+          closeSocket()
+        }
+      }
       setBooting(false)
       return
     }
