@@ -79,6 +79,8 @@ export function useRoomSession() {
   const viewReqRef = useRef(0)
   const switchReqRef = useRef(0)
   const mountedRef = useRef(true)
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const reconnectAttemptRef = useRef(0)
 
   function readCurrent(): { meta: SessionMeta; identity: Identity } | null {
     const m = metaRef.current
@@ -138,6 +140,10 @@ export function useRoomSession() {
   }
 
   function closeSocket() {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current)
+      reconnectTimerRef.current = null
+    }
     const ws = wsRef.current
     wsRef.current = null
     if (ws) {
@@ -151,6 +157,27 @@ export function useRoomSession() {
         // ignore
       }
     }
+  }
+
+  function scheduleReconnect() {
+    if (!mountedRef.current || reconnectTimerRef.current) return
+    if (!readCurrent()) return
+    if (reconnectAttemptRef.current >= 6) {
+      setConn('offline')
+      toast.error('房间连接已断开', { description: '多次重连失败，请手动点击“重连并补发”' })
+      return
+    }
+    const attempt = reconnectAttemptRef.current++
+    const delay = Math.min(10_000, 500 * 2 ** Math.min(attempt, 5))
+    setConn('reconnecting')
+    reconnectTimerRef.current = setTimeout(() => {
+      reconnectTimerRef.current = null
+      if (!mountedRef.current) return
+      const cur = readCurrent()
+      if (!cur) return
+      const markThrough = serverSeqRef.current > cursorRef.current ? serverSeqRef.current : 0
+      openSocket(cur.identity, cur.meta.roomId, cursorRef.current, { markThrough })
+    }, delay)
   }
 
   function openSocket(identity: Identity, roomId: string, after: number, opts: { markThrough?: number } = {}) {
@@ -168,6 +195,11 @@ export function useRoomSession() {
       return
     }
     wsRef.current = ws
+
+    ws.onopen = () => {
+      if (wsRef.current !== ws) return
+      reconnectAttemptRef.current = 0
+    }
 
     ws.onmessage = (msgEvent) => {
       if (wsRef.current !== ws) return
@@ -230,11 +262,13 @@ export function useRoomSession() {
       if (wsRef.current !== ws) return
       wsRef.current = null
       setConn('offline')
+      scheduleReconnect()
     }
   }
 
   function resetTransport() {
     closeSocket()
+    reconnectAttemptRef.current = 0
     cursorRef.current = 0
     serverSeqRef.current = 0
     pendingBackfillUntilRef.current = 0
@@ -265,7 +299,7 @@ export function useRoomSession() {
 
       const settings =
         params.ruleSet === 'killer3' && params.seats === 9
-          ? { killers: 3, polices: 3, doctors: 1, snipers: 1 }
+          ? { killers: 2, polices: 2, doctors: 1, snipers: 0 }
           : undefined
 
       const info = await api.createRoom(
@@ -376,6 +410,7 @@ export function useRoomSession() {
   function reconnect() {
     const cur = readCurrent()
     if (!cur) return
+    reconnectAttemptRef.current = 0
     const markThrough = serverSeqRef.current > cursorRef.current ? serverSeqRef.current : 0
     openSocket(cur.identity, cur.meta.roomId, cursorRef.current, { markThrough })
   }

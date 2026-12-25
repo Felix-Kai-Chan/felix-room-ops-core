@@ -19,9 +19,16 @@ import (
 // store (atomic commits, contiguous event seq, durable metadata) and is used
 // by tests to simulate process restarts.
 type Memory struct {
-	mu    sync.RWMutex
-	rooms map[string]lobby.StoredRoom
-	logs  map[string]*memoryRoom
+	mu         sync.RWMutex
+	rooms      map[string]lobby.StoredRoom
+	logs       map[string]*memoryRoom
+	actionKeys map[actionKey]uint64
+}
+
+type actionKey struct {
+	roomID      string
+	playerID    string
+	clientMsgID string
 }
 
 type memoryRoom struct {
@@ -31,11 +38,13 @@ type memoryRoom struct {
 }
 
 var _ lobby.Store = (*Memory)(nil)
+var _ lobby.ActionKeyStore = (*Memory)(nil)
 
 func NewMemory() *Memory {
 	return &Memory{
-		rooms: map[string]lobby.StoredRoom{},
-		logs:  map[string]*memoryRoom{},
+		rooms:      map[string]lobby.StoredRoom{},
+		logs:       map[string]*memoryRoom{},
+		actionKeys: map[actionKey]uint64{},
 	}
 }
 
@@ -67,6 +76,11 @@ func (m *Memory) DeleteRoom(ctx context.Context, roomID string) error {
 	defer m.mu.Unlock()
 	delete(m.rooms, roomID)
 	delete(m.logs, roomID)
+	for k := range m.actionKeys {
+		if k.roomID == roomID {
+			delete(m.actionKeys, k)
+		}
+	}
 	return nil
 }
 
@@ -153,8 +167,25 @@ func (m *Memory) Commit(ctx context.Context, roomID string, c room.Commit) error
 		if ev.Seq != next {
 			return fmt.Errorf("store: non-contiguous event seq %d, want %d", ev.Seq, next)
 		}
-		state.events = append(state.events, cloneEvent(ev))
 		next++
+	}
+	var key *actionKey
+	if c.ActionKey != "" && len(c.Events) > 0 {
+		actor := c.ActionActor
+		if actor == "" && c.Events[0].Action != nil {
+			actor = c.Events[0].Action.ActorID
+		}
+		k := actionKey{roomID: roomID, playerID: actor, clientMsgID: c.ActionKey}
+		if _, exists := m.actionKeys[k]; exists {
+			return fmt.Errorf("%w: room %q key %q", room.ErrDuplicateAction, roomID, c.ActionKey)
+		}
+		key = &k
+	}
+	for _, ev := range c.Events {
+		state.events = append(state.events, cloneEvent(ev))
+	}
+	if key != nil {
+		m.actionKeys[*key] = c.Events[len(c.Events)-1].Seq
 	}
 	if c.CheckpointSeq != 0 {
 		state.checkpoints[c.CheckpointSeq] = bytes.Clone(c.Checkpoint)
@@ -163,6 +194,17 @@ func (m *Memory) Commit(ctx context.Context, roomID string, c room.Commit) error
 	rec.UpdatedAt = time.Now().UTC()
 	m.rooms[roomID] = rec
 	return nil
+}
+
+// FindActionKey implements lobby.ActionKeyStore.
+func (m *Memory) FindActionKey(ctx context.Context, roomID, playerID, clientMsgID string) (uint64, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, false, err
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	seq, ok := m.actionKeys[actionKey{roomID: roomID, playerID: playerID, clientMsgID: clientMsgID}]
+	return seq, ok, nil
 }
 
 func (m *Memory) LoadRoom(ctx context.Context, roomID string) (room.History, room.RoomRecord, error) {

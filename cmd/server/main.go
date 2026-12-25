@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/http/pprof"
 	"os"
 	"os/signal"
 	"strconv"
@@ -20,18 +21,23 @@ import (
 )
 
 type config struct {
-	HTTPAddr        string
-	DatabaseURL     string
-	SessionSecret   string
-	SessionTTL      time.Duration
-	RateRPS         float64
-	RateBurst       int
-	PhaseDuration   time.Duration
-	CheckpointEvery int
-	InboxSize       int
-	PersistTimeout  time.Duration
-	WSPollInterval  time.Duration
-	ShutdownTimeout time.Duration
+	HTTPAddr         string
+	PprofAddr        string
+	DatabaseURL      string
+	SessionSecret    string
+	SessionTTL       time.Duration
+	RateRPS          float64
+	RateBurst        int
+	PhaseDuration    time.Duration
+	CheckpointEvery  int
+	InboxSize        int
+	PersistTimeout   time.Duration
+	WSPollInterval   time.Duration
+	ShutdownTimeout  time.Duration
+	InstanceID       string
+	InstanceEndpoint string
+	LeaseTTL         time.Duration
+	LeaseRenew       time.Duration
 }
 
 func main() {
@@ -48,6 +54,8 @@ func main() {
 	defer stop()
 
 	var st lobby.Store
+	var leases lobby.LeaseStore
+	var sharedLimiter gateway.SharedRateLimiter
 	if cfg.DatabaseURL != "" {
 		pg, err := store.OpenPG(ctx, cfg.DatabaseURL)
 		if err != nil {
@@ -60,6 +68,8 @@ func main() {
 			os.Exit(1)
 		}
 		st = pg
+		leases = pg
+		sharedLimiter = pg
 		logger.Info("store_ready", "driver", "postgres")
 	} else {
 		st = store.NewMemory()
@@ -67,12 +77,19 @@ func main() {
 	}
 
 	rules := []engine.RuleSet{killer3.New(), werewolf.New()}
-	mgr, err := lobby.NewManager(rules, st, lobby.Options{
+	mgrOpts := lobby.Options{
 		PhaseDuration:   cfg.PhaseDuration,
 		CheckpointEvery: cfg.CheckpointEvery,
 		InboxSize:       cfg.InboxSize,
 		PersistTimeout:  cfg.PersistTimeout,
-	})
+		Leases:          leases,
+		InstanceID:      cfg.InstanceID,
+		Endpoint:        cfg.InstanceEndpoint,
+		LeaseTTL:        cfg.LeaseTTL,
+		LeaseRenew:      cfg.LeaseRenew,
+		Logger:          logger,
+	}
+	mgr, err := lobby.NewManager(rules, st, mgrOpts)
 	if err != nil {
 		logger.Error("lobby_init_failed", "error", err)
 		os.Exit(1)
@@ -89,6 +106,7 @@ func main() {
 		RateBurst:      cfg.RateBurst,
 		WSPollInterval: cfg.WSPollInterval,
 		Logger:         logger,
+		SharedLimiter:  sharedLimiter,
 	})
 	if err != nil {
 		logger.Error("gateway_init_failed", "error", err)
@@ -100,6 +118,34 @@ func main() {
 		Handler:           gw.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+
+	var adminSrv *http.Server
+	if cfg.PprofAddr != "" {
+		adminMux := http.NewServeMux()
+		adminMux.HandleFunc("/debug/pprof/", pprof.Index)
+		adminMux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+		adminMux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+		adminMux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+		adminMux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+		adminMux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+		})
+		adminSrv = &http.Server{
+			Addr:              cfg.PprofAddr,
+			Handler:           adminMux,
+			ReadHeaderTimeout: 5 * time.Second,
+		}
+		go func() {
+			logger.Info("admin_listening", "addr", cfg.PprofAddr)
+			if err := adminSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				logger.Error("admin_failed", "error", err)
+				os.Exit(1)
+			}
+		}()
+	}
+
 	serveErr := make(chan error, 1)
 	go func() {
 		logger.Info("server_listening", "addr", cfg.HTTPAddr, "rulesets", []string{killer3.Name, werewolf.Name})
@@ -121,6 +167,11 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Error("http_shutdown_failed", "error", err)
 	}
+	if adminSrv != nil {
+		if err := adminSrv.Shutdown(shutdownCtx); err != nil {
+			logger.Error("admin_shutdown_failed", "error", err)
+		}
+	}
 	if err := mgr.Shutdown(shutdownCtx); err != nil {
 		logger.Error("lobby_shutdown_failed", "error", err)
 	}
@@ -128,19 +179,32 @@ func main() {
 }
 
 func loadConfig() (config, error) {
+	instanceID := os.Getenv("INSTANCE_ID")
+	if instanceID == "" {
+		if host, err := os.Hostname(); err == nil {
+			instanceID = host
+		} else {
+			instanceID = "instance-1"
+		}
+	}
 	cfg := config{
-		HTTPAddr:        envOr("HTTP_ADDR", ":8080"),
-		DatabaseURL:     os.Getenv("DATABASE_URL"),
-		SessionSecret:   envOr("SESSION_SECRET", "dev-insecure-secret-change-me"),
-		SessionTTL:      envDurationOr("SESSION_TTL", 24*time.Hour),
-		RateRPS:         envFloatOr("RATE_RPS", 10),
-		RateBurst:       envIntOr("RATE_BURST", 20),
-		PhaseDuration:   envDurationOr("PHASE_DURATION", 0),
-		CheckpointEvery: envIntOr("CHECKPOINT_EVERY", 16),
-		InboxSize:       envIntOr("INBOX_SIZE", 64),
-		PersistTimeout:  envDurationOr("PERSIST_TIMEOUT", 5*time.Second),
-		WSPollInterval:  envDurationOr("WS_POLL_INTERVAL", 100*time.Millisecond),
-		ShutdownTimeout: envDurationOr("SHUTDOWN_TIMEOUT", 10*time.Second),
+		HTTPAddr:         envOr("HTTP_ADDR", ":8080"),
+		PprofAddr:        os.Getenv("PPROF_ADDR"),
+		DatabaseURL:      os.Getenv("DATABASE_URL"),
+		SessionSecret:    envOr("SESSION_SECRET", "dev-insecure-secret-change-me"),
+		SessionTTL:       envDurationOr("SESSION_TTL", 24*time.Hour),
+		RateRPS:          envFloatOr("RATE_RPS", 10),
+		RateBurst:        envIntOr("RATE_BURST", 20),
+		PhaseDuration:    envDurationOr("PHASE_DURATION", 0),
+		CheckpointEvery:  envIntOr("CHECKPOINT_EVERY", 16),
+		InboxSize:        envIntOr("INBOX_SIZE", 64),
+		PersistTimeout:   envDurationOr("PERSIST_TIMEOUT", 5*time.Second),
+		WSPollInterval:   envDurationOr("WS_POLL_INTERVAL", 100*time.Millisecond),
+		ShutdownTimeout:  envDurationOr("SHUTDOWN_TIMEOUT", 10*time.Second),
+		InstanceID:       instanceID,
+		InstanceEndpoint: os.Getenv("INSTANCE_ENDPOINT"),
+		LeaseTTL:         envDurationOr("LEASE_TTL", 10*time.Second),
+		LeaseRenew:       envDurationOr("LEASE_RENEW", 3*time.Second),
 	}
 	return cfg, nil
 }

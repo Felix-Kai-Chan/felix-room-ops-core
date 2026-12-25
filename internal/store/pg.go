@@ -184,6 +184,21 @@ func (p *PG) Commit(ctx context.Context, roomID string, c room.Commit) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if c.Fence.Token != 0 {
+		var token int64
+		err := tx.QueryRowContext(ctx, `
+			SELECT fencing_token FROM room_owners
+			WHERE room_id = $1 AND instance_id = $2 AND fencing_token = $3
+			  AND lease_expires_at > now()
+			FOR UPDATE`, roomID, c.Fence.InstanceID, c.Fence.Token).Scan(&token)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: room %q fence %d", room.ErrLeaseLost, roomID, c.Fence.Token)
+		}
+		if err != nil {
+			return err
+		}
+	}
+
 	var prevSeq int64
 	if err := tx.QueryRowContext(ctx, `SELECT latest_seq FROM rooms WHERE room_id = $1 FOR UPDATE`, roomID).Scan(&prevSeq); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -197,6 +212,26 @@ func (p *PG) Commit(ctx context.Context, roomID string, c room.Commit) error {
 			return fmt.Errorf("store: non-contiguous event seq %d, want %d", ev.Seq, expected)
 		}
 		expected++
+	}
+
+	if c.ActionKey != "" && len(c.Events) > 0 {
+		actor := c.ActionActor
+		if actor == "" && c.Events[0].Action != nil {
+			actor = c.Events[0].Action.ActorID
+		}
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO action_keys (room_id, player_id, client_msg_id, seq)
+			VALUES ($1, $2, $3, $4)
+			ON CONFLICT (room_id, player_id, client_msg_id) DO NOTHING`,
+			roomID, actor, c.ActionKey, int64(c.Events[len(c.Events)-1].Seq))
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return fmt.Errorf("%w: room %q key %q", room.ErrDuplicateAction, roomID, c.ActionKey)
+		}
 	}
 
 	var deadline any

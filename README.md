@@ -19,9 +19,17 @@
 （游客 HMAC token、按玩家令牌桶限流、动作幂等去重、WS 重连 `after` 补发）、
 结构化日志 + `/metrics`、优雅退出。当前为单进程路由实现，接口层已为后续多副本路由留出边界。
 
-**M3 前置收尾已完成**：真实 PostgreSQL 18 上验证 Store 集成测试；补齐 `Dockerfile` /
-`docker-compose.yml`（PostgreSQL + server + test profile）与 GitHub Actions CI（含 PG service）；
-README 路线图与里程碑对齐。
+**M3 已完成**：多副本与水平扩展。PG `room_owners` 租约 + fencing token 保证单写者；
+`Route` 路由层在本实例不拥有房间时将请求（REST 和 WebSocket）透明转发到拥有该房间的实例（`X-Felix-Owner`），
+节点宕机后其他实例抢过期租约接管，旧节点的提交被 fencing 拒绝。动作幂等键与房间提交同库事务落库，
+跨实例/跨重启重放返回原事件；限流在 PG 中共享 token 桶；`SHUTDOWN_TIMEOUT` 内关闭 actor 并释放租约。
+前端事件补发（`after`）和 WS 断线重连在节点切换后自动回填 seq 缺口。前端控制台已支持跨副本路由。
+
+**M3.5 / M3.6 已完成**：独立 `PPROF_ADDR` 管理端口（CPU/heap profile）、无依赖
+`cmd/loadtest` 压测入口与 `scripts/m3-load.sh`；`scripts/m3-drill.sh` 覆盖租约接管、fencing、
+跨实例幂等、REST/WS owner 转发与有界 inbox 背压。前端对 `lease_lost` / `route_forward_failed` /
+`route_unavailable` 自动重试，WS 断线后指数退避自动重连并补发，9 人局预设同步为
+2 杀手 / 2 警察 / 1 医生 / 4 平民。
 
 **前端控制台已启动（M3 并行）**：`web/` 暗黑控制台（Vite + React + Tailwind + shadcn/ui 风格），
 覆盖建房 / 独立游客视角切换 / Public·Mafia·Police 事件流 / WS 断线重连 seq 补发，
@@ -44,11 +52,13 @@ internal/
 │   └── log.go              追加式事件日志：seq、checkpoint、补发、RestoreFromHistory
 ├── lobby/                  Lobby / Router / Store 契约 + 进程内房间管理器
 │   ├── contracts.go        建房/进房/查询/关房契约、RoomHandle、RoomInfo（不含角色）
-│   └── manager.go          幂等建房、成员校验、房间注册/路由、Recover 与优雅 Shutdown
+│   ├── lease.go            多副本租约/远端 owner 错误/动作幂等键契约
+│   ├── manager.go          幂等建房、成员校验、租约恢复/接管、owner 路由与优雅 Shutdown
 ├── store/                  持久化实现（同一 Store 契约）
-│   ├── memory.go           内存 Store（测试 / 本地无 PG）
+│   ├── memory.go           内存 Store（测试 / 本地无 PG，含动作幂等键）
 │   ├── pg.go               PostgreSQL Store：rooms / room_events / room_checkpoints 原子提交与恢复
-│   └── migrations/         迁移 SQL（go:embed，启动可幂等执行）
+│   ├── pg_lease.go         PG 租约、fencing、action_keys 与共享限流
+│   └── migrations/         迁移 SQL（0001 基础表，0002 room_owners/action_keys/rate_limit_buckets）
 ├── gateway/                HTTP + WebSocket 接入层
 │   ├── auth.go             游客令牌（HMAC-SHA256）与按玩家令牌桶限流
 │   ├── gateway.go          REST 路由、鉴权、错误映射、请求日志与 metrics
@@ -56,7 +66,9 @@ internal/
 │   ├── protocol.go         线协议 DTO 与稳定错误码
 │   ├── dedup.go            client_msg_id / Idempotency-Key 动作去重
 │   └── metrics.go          /metrics 最小指标集
-├── cmd/server/             服务入口：PG 迁移/恢复、HTTP 服务、SIGTERM 优雅退出
+├── cmd/server/             服务入口：PG 迁移/恢复、HTTP/管理端口、SIGTERM 优雅退出
+├── cmd/loadtest/           无依赖轻量压测器（RPS + p50/p95/p99）
+├── scripts/                m3-load.sh / m3-drill.sh（压测与故障演练入口）
 ├── web/                    前端控制台（Vite + React 19 + TS + Tailwind 4 + shadcn/ui 风格组件）
 │   ├── src/components/     顶栏、座位网格、事件流、Ops Agent 审批面板与 ui 组件
 │   ├── src/hooks/          useRoomSession：游客身份、视角切换、WS after 补发
@@ -128,13 +140,41 @@ npm run dev        # http://127.0.0.1:5173，代理 /api 与 WS 到 :8080
 - 右栏 Ops Agent：点击“运行巡检”播放工具调用链，`Approve & Execute` / `Reject` 演示审批闭环
   （M4 接入真实 Agent 后替换为真实工具与审批 API）。
 - 会话保存在 localStorage：刷新页面会按原房间、原视角恢复，并重新连 WS 补发事件。
+- 多副本切换：WS 异常断开后前端指数退避自动重连（最多 6 次），重连时携带 `after` 游标补发；
+  REST 遇到 `lease_lost` / `route_forward_failed` / `route_unavailable` 自动重试（动作/建房沿用幂等键）。
 - 前端质量命令：`npm run typecheck` / `npm test` / `npm run build`（CI 已包含）。
 
 常用环境变量：`HTTP_ADDR`（`:8080`）、`DATABASE_URL`、`SESSION_SECRET`、`SESSION_TTL`（`24h`）、
 `RATE_RPS`（`10`，<=0 关闭）、`RATE_BURST`（`20`）、`PHASE_DURATION`（`0` 关闭自动推进）、
 `CHECKPOINT_EVERY`（`16`）、`INBOX_SIZE`（`64`）、`PERSIST_TIMEOUT`（`5s`）、
-`WS_POLL_INTERVAL`（`100ms`）、`SHUTDOWN_TIMEOUT`（`10s`）。`docker-compose.yml` 中的 server
-支持用同名环境变量覆盖默认值（如 `SESSION_SECRET=... docker compose up`）。
+`WS_POLL_INTERVAL`（`100ms`）、`SHUTDOWN_TIMEOUT`（`10s`）。
+多副本额外使用：`INSTANCE_ID`（默认 hostname）、`INSTANCE_ENDPOINT`（其他实例可访问的本节点 URL）、
+`LEASE_TTL`（`10s`）、`LEASE_RENEW`（`3s`）。`docker compose up --build` 默认启动
+`server`（:8080）与 `server-b`（:8081）共享同一 PG；对任一实例访问都会转发到该房间 owner。
+`PPROF_ADDR`（如 `127.0.0.1:6060`，默认关闭）启动独立管理端口，暴露 `/debug/pprof/*` 与 `/healthz`。
+
+## M3.5 压测、pprof 与故障演练
+
+```bash
+# 1) 启动一个可压测的本地实例（关闭限流以获得容量基线，正式环境保留 RATE_RPS）
+DATABASE_URL='postgres://user:pass@127.0.0.1:5432/felix?sslmode=disable' \
+RATE_RPS=0 PPROF_ADDR='127.0.0.1:6060' go run ./cmd/server
+
+# 2) 轻量压测：读 view/events + 少量 advance，输出 RPS 与 p50/p95/p99
+DURATION=8s ROOMS=2 PLAYERS=12 CONCURRENCY=16 ./scripts/m3-load.sh http://127.0.0.1:8080
+
+# 3) 故障演练：租约接管、fencing、跨实例幂等、REST/WS owner 转发、inbox 背压
+TEST_DATABASE_URL='postgres://user:pass@127.0.0.1:5432/felix_test?sslmode=disable' \
+./scripts/m3-drill.sh
+
+# 4) pprof（管理端口单独监听，默认关闭）
+go tool pprof -top http://127.0.0.1:6060/debug/pprof/profile?seconds=30
+curl -s http://127.0.0.1:6060/debug/pprof/heap?debug=1 | head
+```
+
+本机基线（M3.5 代码、单机 PG、`RATE_RPS=0`、2 房间 × 12 人、16 goroutine、8s）：
+`requests=25730, rps≈3216, errors=0, p50≈1.96ms, p95≈13.6ms, p99≈55.0ms`。
+保留默认 `RATE_RPS=10` 时压测会快速出现 `429`，这是每玩家共享限流桶的预期行为。
 
 工程基线：GitHub Actions（`.github/workflows/ci.yml`）在 push / PR 时执行 `gofmt` 校验、
 `go vet`、带 PostgreSQL 18 service 的 `go test ./... -race -count=1`、`go build`，
@@ -171,9 +211,13 @@ npm run dev        # http://127.0.0.1:5173，代理 /api 与 WS 到 :8080
 - 重启：`lobby.Manager.Recover` 列出未关闭房间 → 读取事件/checkpoint/记录 →
   `room.Resume` 以「最新 checkpoint + 后缀事件」恢复状态，保留持久化的绝对 `deadline`
   （已过期则立即触发推进），seq 从恢复位置继续递增；`SIGTERM` 先停 HTTP 再关闭 actor。
-- 当前动作幂等去重为进程内缓存；跨重启的动作级幂等将在后续把 key 写入事件/事务时补齐。
-- 多副本路由/租约尚未实现：`Lobby`/`Router`/`RoomHandle` 契约已独立，后续可在不改协议与
-  RuleSet 的前提下替换为 PG 目录 + owner 路由。
+- 多副本：`room_owners` 记录 `instance_id / endpoint / fencing_token / lease_expires_at`。
+  创建/恢复前先 `TryAcquireLease`，成功后才 `room.Resume`；每个 Commit 在 PG 事务内校验
+  `instance_id + fencing_token + 未过期`，旧 owner 的写入直接失败（`lease_lost`）。
+  其他实例的请求由 Gateway 透明转发到 owner（REST/WS 均保留 Authorization 与 body）。
+- 动作幂等：`action_keys(room_id, player_id, client_msg_id) -> seq` 与 action event 在同一事务
+  写入；跨实例/重启重放通过该表找回原事件（响应带 `deduplicated: true`）。
+- 限流：PG `rate_limit_buckets` 共享 token 桶；PG 异常时回退到进程内桶，避免限流组件拖垮请求。
 
 ## RuleSet 契约
 
@@ -194,7 +238,7 @@ type RuleSet interface {
 ## Killer 3.0 规则摘要
 
 - 角色：Killer / Police / Doctor / Sniper / Civilian；`doctors`、`snipers` 取 0/1，平民为余数
-- 预设：`Preset9()` 3/3/1/1+1平民，`Preset12()` 3/3/1/1+4平民，`Preset16()` 4/4/1/1+6平民
+- 预设：`Preset9()` 2/2/1/0+4平民，`Preset12()` 3/3/1/1+4平民，`Preset16()` 4/4/1/1+6平民
 - 阶段：`night → announce → [last_words] → speech → vote → [vote_pk] → [last_words] → check_winner → (night | finished)`
 - 夜间（并发，当晚被杀者已提交的动作仍生效）：
   - 杀手多数目标出刀（可自刀/刀队友），平票或空刀无人死
@@ -251,13 +295,10 @@ type RuleSet interface {
 
 ## 下一步
 
-后续里程碑（M3 起）：
+后续里程碑（M4 起）：
 
-1. **M3 多副本与水平扩展**：PG 房间归属租约 + fencing token 保证单写者；`RoomRouter` 落实为
-   PG 目录 + 转发 / `307` 重定向；恢复抢租约与节点宕机接管；跨重启/跨实例动作幂等与分布式限流；
-   断线重连补发、慢客户端背压的故障演练，轻量压测与 pprof 基线记录。
-2. **M4 AI Agent 旁路层**：Agent 作为玩家接入房间动作面（超时托管/降级）；工具调用白名单、
+1. **M4 AI Agent 旁路层**：Agent 作为玩家接入房间动作面（超时托管/降级）；工具调用白名单、
    审批、审计与护栏；复盘教练 / Ops Agent 场景落地；LLM 限流、重试、成本与质量观测。
-3. **M5 生产加固**：完整 Prometheus 指标 / tracing / 告警；登录鉴权升级与密钥管理；迁移管理、
+2. **M5 生产加固**：完整 Prometheus 指标 / tracing / 告警；登录鉴权升级与密钥管理；迁移管理、
    备份恢复；soak 测试、发布流水线与故障演练。
-4. **M6 玩法与业务扩展**：新 RuleSet 插件接入验证；商城 / 经济 / 广告 / 赛事等运营能力竖切片。
+3. **M6 玩法与业务扩展**：新 RuleSet 插件接入验证；商城 / 经济 / 广告 / 赛事等运营能力竖切片。

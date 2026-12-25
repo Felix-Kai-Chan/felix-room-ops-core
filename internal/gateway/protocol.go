@@ -38,16 +38,21 @@ type wsCommand struct {
 
 // wsFrame is an outbound WebSocket frame.
 type wsFrame struct {
-	Type        string       `json:"type"`
-	ClientMsgID string       `json:"client_msg_id,omitempty"`
-	View        *engine.View `json:"view,omitempty"`
-	Events      []room.Event `json:"events,omitempty"`
-	Seq         uint64       `json:"seq,omitempty"`
-	LatestSeq   uint64       `json:"latest_seq,omitempty"`
-	Error       *APIError    `json:"error,omitempty"`
+	Type         string       `json:"type"`
+	ClientMsgID  string       `json:"client_msg_id,omitempty"`
+	View         *engine.View `json:"view,omitempty"`
+	Events       []room.Event `json:"events,omitempty"`
+	Seq          uint64       `json:"seq,omitempty"`
+	LatestSeq    uint64       `json:"latest_seq,omitempty"`
+	Error        *APIError    `json:"error,omitempty"`
+	Deduplicated bool         `json:"deduplicated,omitempty"`
 }
 
 func classifyError(err error) (int, APIError) {
+	var remote *lobby.RemoteRoomError
+	if errors.As(err, &remote) {
+		return http.StatusMisdirectedRequest, APIError{Code: "room_redirected", Message: "room is owned by another instance"}
+	}
 	switch {
 	case errors.Is(err, ErrUnauthorized):
 		return http.StatusUnauthorized, APIError{Code: "unauthorized", Message: "missing or invalid token"}
@@ -65,6 +70,8 @@ func classifyError(err error) (int, APIError) {
 		return http.StatusConflict, APIError{Code: "room_exists", Message: "room already exists"}
 	case errors.Is(err, lobby.ErrClosed):
 		return http.StatusServiceUnavailable, APIError{Code: "lobby_closed", Message: "lobby is shutting down"}
+	case errors.Is(err, lobby.ErrNoOwner):
+		return http.StatusConflict, APIError{Code: "room_unowned", Message: "room has no owner"}
 	case errors.Is(err, engine.ErrInvalidConfig):
 		return http.StatusBadRequest, APIError{Code: "invalid_config", Message: err.Error()}
 	case errors.Is(err, engine.ErrWrongPhase):
@@ -87,6 +94,10 @@ func classifyError(err error) (int, APIError) {
 		return http.StatusGone, APIError{Code: "room_closed", Message: "room closed"}
 	case errors.Is(err, room.ErrPanic):
 		return http.StatusInternalServerError, APIError{Code: "ruleset_panic", Message: "ruleset failed"}
+	case errors.Is(err, room.ErrLeaseLost):
+		return http.StatusConflict, APIError{Code: "lease_lost", Message: "room ownership moved to another instance; retry the request"}
+	case errors.Is(err, room.ErrDuplicateAction):
+		return http.StatusConflict, APIError{Code: "idempotency_conflict", Message: "action idempotency key was already committed"}
 	case errors.Is(err, room.ErrPersistence):
 		return http.StatusInternalServerError, APIError{Code: "persistence_failed", Message: "failed to persist room state"}
 	case errors.Is(err, context.DeadlineExceeded):

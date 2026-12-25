@@ -48,6 +48,10 @@ func buildRolePool(killers, polices, doctors, snipers, n int) []engine.DealRole 
 }
 
 func defaultCounts(n int) (killers, polices, doctors, snipers int) {
+	// 9-player is the common demo board: no sniper, four civilians.
+	if n == 9 {
+		return 2, 2, 1, 0
+	}
 	killers = n / 4
 	if killers < 1 {
 		killers = 1

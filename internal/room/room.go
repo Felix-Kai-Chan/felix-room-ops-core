@@ -26,6 +26,7 @@ type request struct {
 	action   engine.Action
 	viewerID string
 	afterSeq uint64
+	key      string
 	reply    chan reply
 }
 
@@ -58,6 +59,7 @@ type Room struct {
 	state    *engine.State
 	log      *eventLog
 	deadline time.Time
+	fence    Fence
 }
 
 func normalizeOptions(opts Options) Options {
@@ -121,6 +123,7 @@ func New(rs engine.RuleSet, cfg engine.GameConfig, opts Options) (*Room, error) 
 			CheckpointSeq: cpSeq,
 			Checkpoint:    cpData,
 			Record:        recordFor(state, deadline, started.Seq),
+			Fence:         opts.Fence,
 		}
 		if cerr := commitDurable(opts, state.RoomID, commit); cerr != nil {
 			return nil, fmt.Errorf("%w: create room: %v", ErrPersistence, cerr)
@@ -145,6 +148,7 @@ func New(rs engine.RuleSet, cfg engine.GameConfig, opts Options) (*Room, error) 
 		state:       state,
 		log:         log,
 		deadline:    deadline,
+		fence:       opts.Fence,
 	}
 	go r.run()
 	return r, nil
@@ -212,6 +216,7 @@ func Resume(rs engine.RuleSet, h History, rec RoomRecord, opts Options) (*Room, 
 		state:       state,
 		log:         log,
 		deadline:    deadline,
+		fence:       opts.Fence,
 	}
 	go r.run()
 	return r, nil
@@ -389,10 +394,16 @@ func (r *Room) handleData(req request) {
 				CheckpointSeq: cpSeq,
 				Checkpoint:    cpData,
 				Record:        recordFor(r.state, r.deadline, ev.Seq),
+				Fence:         r.fence,
+				ActionKey:     req.key,
+				ActionActor:   req.action.ActorID,
 			}
 			if cerr := commitDurable(r.opts, r.state.RoomID, commit); cerr != nil {
 				r.rollback(pre)
-				rep = reply{err: fmt.Errorf("%w: apply: %v", ErrPersistence, cerr)}
+				if errors.Is(cerr, ErrLeaseLost) {
+					r.cancel()
+				}
+				rep = reply{err: fmt.Errorf("%w: apply: %w", ErrPersistence, cerr)}
 				return
 			}
 		}
@@ -451,10 +462,14 @@ func (r *Room) advance() (events []Event, err error) {
 			CheckpointSeq: cpSeq,
 			Checkpoint:    cpData,
 			Record:        recordFor(r.state, newDeadline, ev.Seq),
+			Fence:         r.fence,
 		}
 		if cerr := commitDurable(r.opts, r.state.RoomID, commit); cerr != nil {
 			r.rollback(pre)
-			return nil, fmt.Errorf("%w: advance: %v", ErrPersistence, cerr)
+			if errors.Is(cerr, ErrLeaseLost) {
+				r.cancel()
+			}
+			return nil, fmt.Errorf("%w: advance: %w", ErrPersistence, cerr)
 		}
 	}
 	r.log.appendAssigned(ev)
@@ -518,7 +533,15 @@ func (r *Room) status() Status {
 // without blocking. Cancellation of ctx after the action was enqueued does
 // not undo it: the acting goroutine still processes and logs it.
 func (r *Room) Submit(ctx context.Context, act engine.Action) (Event, error) {
-	req := request{kind: cmdAction, action: act, reply: make(chan reply, 1)}
+	return r.SubmitWithKey(ctx, act, "")
+}
+
+// SubmitWithKey is Submit with a client idempotency key. Durable stores that
+// support action keys persist the key in the same transaction as the action
+// event; a duplicate key surfaces as ErrDuplicateAction (wrapped in
+// ErrPersistence) and does not mutate state.
+func (r *Room) SubmitWithKey(ctx context.Context, act engine.Action, clientMsgID string) (Event, error) {
+	req := request{kind: cmdAction, action: act, key: clientMsgID, reply: make(chan reply, 1)}
 	select {
 	case r.dataCh <- req:
 	default:

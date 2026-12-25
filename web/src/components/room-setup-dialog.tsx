@@ -180,9 +180,14 @@ export function RoomSetupDialog({ open, onOpenChange, creating, onCreate }: Room
                 ))}
               </div>
             </div>
-            {rule.id === 'killer3' && seats === 9 && (
+            {rule.id === 'killer3' && (
               <div className="text-[11px] text-zinc-500">
-                9 人局自动使用 Preset9：3 杀手 / 3 警察 / 1 医生 / 1 狙击手 / 1 平民。
+                {seats === 9 &&
+                  '9 人局自动使用 Preset9：2 杀手 / 2 警察 / 1 医生 / 0 狙击手 / 4 平民。'}
+                {seats === 12 &&
+                  '12 人局自动使用 Preset12：3 杀手 / 3 警察 / 1 医生 / 1 狙击手 / 4 平民。'}
+                {seats === 16 &&
+                  '16 人局自动使用 Preset16：4 杀手 / 4 警察 / 1 医生 / 1 狙击手 / 6 平民。'}
               </div>
             )}
           </div>

@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +38,14 @@ type Options struct {
 	Logger         *slog.Logger
 	Now            func() time.Time
 	CheckOrigin    func(*http.Request) bool
+	// SharedLimiter, when set, enforces per-player rate limits across replicas
+	// (e.g. PostgreSQL-backed). Errors fall back to the in-process limiter.
+	SharedLimiter SharedRateLimiter
+}
+
+// SharedRateLimiter is a cluster-wide token bucket implementation.
+type SharedRateLimiter interface {
+	AllowRate(ctx context.Context, key string, rps float64, burst int) (bool, error)
 }
 
 // Gateway serves the M2 single HTTP + WebSocket protocol over a lobby.Backend.
@@ -110,15 +121,82 @@ func (g *Gateway) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/guest", g.handleGuest)
 	mux.HandleFunc("POST /api/v1/rooms", g.handleCreateRoom)
 	mux.HandleFunc("GET /api/v1/rooms", g.handleListRooms)
-	mux.HandleFunc("GET /api/v1/rooms/{roomID}", g.handleGetRoom)
-	mux.HandleFunc("POST /api/v1/rooms/{roomID}/join", g.handleJoinRoom)
-	mux.HandleFunc("DELETE /api/v1/rooms/{roomID}", g.handleCloseRoom)
-	mux.HandleFunc("GET /api/v1/rooms/{roomID}/view", g.handleView)
-	mux.HandleFunc("GET /api/v1/rooms/{roomID}/events", g.handleEvents)
-	mux.HandleFunc("POST /api/v1/rooms/{roomID}/actions", g.handleAction)
-	mux.HandleFunc("POST /api/v1/rooms/{roomID}/advance", g.handleAdvance)
-	mux.HandleFunc("GET /api/v1/rooms/{roomID}/ws", g.handleWS)
+	mux.HandleFunc("GET /api/v1/rooms/{roomID}", g.roomRoute(g.handleGetRoom))
+	mux.HandleFunc("POST /api/v1/rooms/{roomID}/join", g.roomRoute(g.handleJoinRoom))
+	mux.HandleFunc("DELETE /api/v1/rooms/{roomID}", g.roomRoute(g.handleCloseRoom))
+	mux.HandleFunc("GET /api/v1/rooms/{roomID}/view", g.roomRoute(g.handleView))
+	mux.HandleFunc("GET /api/v1/rooms/{roomID}/events", g.roomRoute(g.handleEvents))
+	mux.HandleFunc("POST /api/v1/rooms/{roomID}/actions", g.roomRoute(g.handleAction))
+	mux.HandleFunc("POST /api/v1/rooms/{roomID}/advance", g.roomRoute(g.handleAdvance))
+	mux.HandleFunc("GET /api/v1/rooms/{roomID}/ws", g.roomRoute(g.handleWS))
 	return g.observe(mux)
+}
+
+// roomRoute forwards room-scoped requests to the owning replica before any
+// handler runs, so Authorization, bodies and WebSocket upgrades are preserved
+// end-to-end. The owner re-authenticates the forwarded request.
+func (g *Gateway) roomRoute(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		roomID := r.PathValue("roomID")
+		if roomID != "" {
+			if owner, ok := g.remoteOwner(r.Context(), roomID); ok {
+				g.forward(w, r, owner)
+				return
+			}
+		}
+		next(w, r)
+	}
+}
+
+func (g *Gateway) remoteOwner(ctx context.Context, roomID string) (lobby.Lease, bool) {
+	_, err := g.backend.Route(ctx, roomID)
+	var remote *lobby.RemoteRoomError
+	if errors.As(err, &remote) {
+		return remote.Owner, true
+	}
+	return lobby.Lease{}, false
+}
+
+func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, owner lobby.Lease) {
+	target, err := ownerTarget(owner.Endpoint)
+	if err != nil {
+		g.logger.Warn("route_forward_invalid_owner", "room_id", owner.RoomID, "instance_id", owner.InstanceID, "error", err.Error())
+		writeJSON(w, http.StatusServiceUnavailable, ErrorResponse{Error: APIError{Code: "route_unavailable", Message: "room owner endpoint is not configured"}})
+		return
+	}
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(target)
+			pr.Out.Host = target.Host
+			pr.SetXForwarded()
+		},
+		ModifyResponse: func(resp *http.Response) error {
+			resp.Header.Set("X-Felix-Owner", owner.InstanceID)
+			return nil
+		},
+		ErrorHandler: func(rw http.ResponseWriter, req *http.Request, err error) {
+			g.logger.Warn("route_forward_failed", "room_id", owner.RoomID, "instance_id", owner.InstanceID, "error", err.Error())
+			writeJSON(rw, http.StatusBadGateway, ErrorResponse{Error: APIError{Code: "route_forward_failed", Message: "failed to reach room owner"}})
+		},
+	}
+	proxy.ServeHTTP(w, r)
+}
+
+func ownerTarget(endpoint string) (*url.URL, error) {
+	if strings.TrimSpace(endpoint) == "" {
+		return nil, errors.New("empty owner endpoint")
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil, fmt.Errorf("unsupported owner endpoint scheme %q", u.Scheme)
+	}
+	if u.Host == "" {
+		return nil, errors.New("owner endpoint has no host")
+	}
+	return u, nil
 }
 
 func (g *Gateway) observe(next http.Handler) http.Handler {
@@ -203,8 +281,13 @@ func (g *Gateway) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	data, err := readBodyBytes(r, g.opts.MaxBodyBytes)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
 	var req lobby.CreateRoomRequest
-	if err := decodeJSON(r, g.opts.MaxBodyBytes, &req); err != nil {
+	if err := decodeJSONBytes(data, &req); err != nil {
 		writeErr(w, err)
 		return
 	}
@@ -214,6 +297,12 @@ func (g *Gateway) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	info, err := g.backend.CreateRoom(r.Context(), req)
 	if err != nil {
+		var remote *lobby.RemoteRoomError
+		if errors.As(err, &remote) {
+			r.Body = io.NopCloser(bytes.NewReader(data))
+			g.forward(w, r, remote.Owner)
+			return
+		}
 		writeErr(w, err)
 		return
 	}
@@ -355,8 +444,7 @@ func (g *Gateway) handleAction(w http.ResponseWriter, r *http.Request) {
 		callbackID = key
 	}
 	roomID := r.PathValue("roomID")
-	handle, err := g.requireRoom(r.Context(), roomID, playerID)
-	if err != nil {
+	if _, err := g.requireRoom(r.Context(), roomID, playerID); err != nil {
 		writeErr(w, err)
 		return
 	}
@@ -368,19 +456,26 @@ func (g *Gateway) handleAction(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), g.opts.ActionTimeout)
 	defer cancel()
-	ev, err := handle.Submit(ctx, engine.Action{
-		ActorID:  playerID,
-		Type:     body.Type,
-		TargetID: body.TargetID,
+	ev, deduped, err := g.backend.SubmitAction(ctx, lobby.ActionSubmitRequest{
+		RoomID:      roomID,
+		PlayerID:    playerID,
+		ClientMsgID: callbackID,
+		Action: engine.Action{
+			ActorID:  playerID,
+			Type:     body.Type,
+			TargetID: body.TargetID,
+		},
 	})
 	if err != nil {
 		g.metrics.actionsErr.Add(1)
 		writeErr(w, err)
 		return
 	}
-	g.dedup.Put(roomID, playerID, callbackID, ev)
+	if callbackID != "" {
+		g.dedup.Put(roomID, playerID, callbackID, ev)
+	}
 	g.metrics.actionsOK.Add(1)
-	writeJSON(w, http.StatusOK, actionResponse{Event: ev, Seq: ev.Seq})
+	writeJSON(w, http.StatusOK, actionResponse{Event: ev, Seq: ev.Seq, Deduplicated: deduped})
 }
 
 func (g *Gateway) handleAdvance(w http.ResponseWriter, r *http.Request) {
@@ -414,12 +509,23 @@ func (g *Gateway) authenticate(w http.ResponseWriter, r *http.Request, allowQuer
 		writeErr(w, err)
 		return "", false
 	}
-	if !g.limiter.Allow(playerID) {
+	if !g.allowRate(r.Context(), playerID) {
 		g.metrics.rateLimited.Add(1)
 		writeErr(w, ErrRateLimited)
 		return "", false
 	}
 	return playerID, true
+}
+
+func (g *Gateway) allowRate(ctx context.Context, playerID string) bool {
+	if g.opts.SharedLimiter != nil && g.opts.RateRPS > 0 && g.opts.RateBurst > 0 {
+		allowed, err := g.opts.SharedLimiter.AllowRate(ctx, playerID, g.opts.RateRPS, g.opts.RateBurst)
+		if err == nil {
+			return allowed
+		}
+		g.logger.Warn("shared_rate_limiter_failed", "error", err.Error())
+	}
+	return g.limiter.Allow(playerID)
 }
 
 func (g *Gateway) authenticatePlayer(r *http.Request, allowQuery bool) (string, error) {
@@ -447,9 +553,9 @@ func (g *Gateway) requireRoom(ctx context.Context, roomID, playerID string) (lob
 	if _, err := g.backend.JoinRoom(ctx, lobby.JoinRequest{RoomID: roomID, PlayerID: playerID}); err != nil {
 		return nil, err
 	}
-	handle, ok := g.backend.Lookup(roomID)
-	if !ok {
-		return nil, lobby.ErrRoomNotFound
+	handle, err := g.backend.Route(ctx, roomID)
+	if err != nil {
+		return nil, err
 	}
 	return handle, nil
 }
@@ -476,25 +582,37 @@ func writeErr(w http.ResponseWriter, err error) {
 	writeJSON(w, status, ErrorResponse{Error: body})
 }
 
-func decodeJSON(r *http.Request, maxBytes int64, dst any) error {
+func readBodyBytes(r *http.Request, maxBytes int64) ([]byte, error) {
 	if r.Body == nil {
-		return fmt.Errorf("%w: empty request body", lobby.ErrInvalidRequest)
+		return nil, fmt.Errorf("%w: empty request body", lobby.ErrInvalidRequest)
 	}
 	if r.ContentLength > maxBytes {
-		return fmt.Errorf("%w: request body too large", lobby.ErrInvalidRequest)
+		return nil, fmt.Errorf("%w: request body too large", lobby.ErrInvalidRequest)
 	}
 	limited := io.LimitReader(r.Body, maxBytes+1)
 	data, err := io.ReadAll(limited)
 	if err != nil {
-		return fmt.Errorf("%w: read body: %v", lobby.ErrInvalidRequest, err)
+		return nil, fmt.Errorf("%w: read body: %v", lobby.ErrInvalidRequest, err)
 	}
 	if int64(len(data)) > maxBytes {
-		return fmt.Errorf("%w: request body too large", lobby.ErrInvalidRequest)
+		return nil, fmt.Errorf("%w: request body too large", lobby.ErrInvalidRequest)
 	}
 	if len(strings.TrimSpace(string(data))) == 0 {
-		return fmt.Errorf("%w: empty request body", lobby.ErrInvalidRequest)
+		return nil, fmt.Errorf("%w: empty request body", lobby.ErrInvalidRequest)
 	}
-	dec := json.NewDecoder(strings.NewReader(string(data)))
+	return data, nil
+}
+
+func decodeJSON(r *http.Request, maxBytes int64, dst any) error {
+	data, err := readBodyBytes(r, maxBytes)
+	if err != nil {
+		return err
+	}
+	return decodeJSONBytes(data, dst)
+}
+
+func decodeJSONBytes(data []byte, dst any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		return fmt.Errorf("%w: invalid json: %v", lobby.ErrInvalidRequest, err)

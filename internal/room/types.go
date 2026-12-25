@@ -25,10 +25,12 @@ import (
 )
 
 var (
-	ErrClosed      = errors.New("room: closed")
-	ErrInboxFull   = errors.New("room: data inbox is full")
-	ErrPanic       = errors.New("room: ruleset panicked")
-	ErrPersistence = errors.New("room: persistence failed")
+	ErrClosed          = errors.New("room: closed")
+	ErrInboxFull       = errors.New("room: data inbox is full")
+	ErrPanic           = errors.New("room: ruleset panicked")
+	ErrPersistence     = errors.New("room: persistence failed")
+	ErrLeaseLost       = errors.New("room: ownership lease lost")
+	ErrDuplicateAction = errors.New("room: action idempotency key already committed")
 )
 
 // EventType labels an authoritative mutation in the room event log.
@@ -103,11 +105,26 @@ type RoomRecord struct {
 // Commit is one atomic durable batch produced by the actor: newly assigned
 // events (seq contiguous), an optional checkpoint snapshot and the updated
 // room record.
+//
+// Fence is the current ownership lease for this room; stores that implement
+// lease fencing reject commits whose fence no longer matches the directory.
+// ActionKey/ActionActor persist one client idempotency key in the same
+// transaction as its action event when non-empty.
 type Commit struct {
 	Events        []Event
 	CheckpointSeq uint64
 	Checkpoint    []byte
 	Record        RoomRecord
+
+	Fence       Fence
+	ActionKey   string
+	ActionActor string
+}
+
+// Fence is an ownership claim for a room commit.
+type Fence struct {
+	InstanceID string
+	Token      uint64
 }
 
 // Durability persists actor commits. Commit must be atomic per room and
@@ -135,6 +152,8 @@ type Options struct {
 	// PersistTimeout bounds each durability Commit. <= 0 uses
 	// DefaultPersistTimeout.
 	PersistTimeout time.Duration
+	// Fence is the room's ownership lease. A zero token disables fencing.
+	Fence Fence
 }
 
 const (

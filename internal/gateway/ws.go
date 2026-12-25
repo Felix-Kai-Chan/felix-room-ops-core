@@ -31,7 +31,7 @@ func (g *Gateway) handleWS(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	if !g.limiter.Allow(playerID) {
+	if !g.allowRate(r.Context(), playerID) {
 		g.metrics.rateLimited.Add(1)
 		writeErr(w, ErrRateLimited)
 		return
@@ -180,18 +180,29 @@ func (g *Gateway) handleWSCommand(ctx context.Context, handle lobby.RoomHandle, 
 		}
 		actx, cancel := context.WithTimeout(ctx, g.opts.ActionTimeout)
 		defer cancel()
-		ev, err := handle.Submit(actx, engine.Action{
-			ActorID:  playerID,
-			Type:     cmd.Action.Type,
-			TargetID: cmd.Action.TargetID,
+		ev, deduped, err := g.backend.SubmitAction(actx, lobby.ActionSubmitRequest{
+			RoomID:      roomID,
+			PlayerID:    playerID,
+			ClientMsgID: cmd.ClientMsgID,
+			Action: engine.Action{
+				ActorID:  playerID,
+				Type:     cmd.Action.Type,
+				TargetID: cmd.Action.TargetID,
+			},
 		})
 		if err != nil {
 			g.metrics.actionsErr.Add(1)
 			return errorFrame(cmd.ClientMsgID, err)
 		}
-		g.dedup.Put(roomID, playerID, cmd.ClientMsgID, ev)
+		if cmd.ClientMsgID != "" {
+			g.dedup.Put(roomID, playerID, cmd.ClientMsgID, ev)
+		}
 		g.metrics.actionsOK.Add(1)
-		return wsFrame{Type: "ack", ClientMsgID: cmd.ClientMsgID, Seq: ev.Seq}
+		frame := wsFrame{Type: "ack", ClientMsgID: cmd.ClientMsgID, Seq: ev.Seq}
+		if deduped {
+			frame.Deduplicated = true
+		}
+		return frame
 	case "advance":
 		actx, cancel := context.WithTimeout(ctx, g.opts.ActionTimeout)
 		defer cancel()

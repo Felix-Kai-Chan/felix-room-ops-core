@@ -29,7 +29,16 @@ interface RequestOptions {
   signal?: AbortSignal
 }
 
-async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+// Routing/ownership can move between replicas. The gateway forwards to the
+// owner, but a stale owner can still return one of these transient codes;
+// retrying the same request is safe because mutations carry idempotency keys.
+const RETRYABLE_ERROR_CODES = new Set(['lease_lost', 'route_forward_failed', 'route_unavailable'])
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function request<T>(path: string, opts: RequestOptions = {}, attempt = 0): Promise<T> {
   const headers: Record<string, string> = {}
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
@@ -59,7 +68,12 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 
   if (!res.ok) {
     const errBody = (payload as ApiErrorPayload | undefined)?.error
-    throw new ApiError(errBody?.code ?? `http_${res.status}`, errBody?.message ?? res.statusText, res.status)
+    const code = errBody?.code ?? `http_${res.status}`
+    if (attempt < 2 && RETRYABLE_ERROR_CODES.has(code) && !opts.signal?.aborted) {
+      await sleep(120 * (attempt + 1))
+      return request<T>(path, opts, attempt + 1)
+    }
+    throw new ApiError(code, errBody?.message ?? res.statusText, res.status)
   }
   return payload as T
 }

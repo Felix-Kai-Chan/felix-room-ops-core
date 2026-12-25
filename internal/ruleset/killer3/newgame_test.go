@@ -28,8 +28,8 @@ func TestNewGame_Presets(t *testing.T) {
 			players:  9,
 			settings: killer3.Preset9(),
 			want: map[engine.Role]int{
-				killer3.RoleKiller: 3, killer3.RolePolice: 3,
-				killer3.RoleDoctor: 1, killer3.RoleSniper: 1, killer3.RoleCivilian: 1,
+				killer3.RoleKiller: 2, killer3.RolePolice: 2,
+				killer3.RoleDoctor: 1, killer3.RoleCivilian: 4,
 			},
 		},
 		{
@@ -80,6 +80,7 @@ func TestNewGame_DefaultQuotas(t *testing.T) {
 		want    map[engine.Role]int
 	}{
 		{8, map[engine.Role]int{killer3.RoleKiller: 2, killer3.RolePolice: 2, killer3.RoleDoctor: 1, killer3.RoleSniper: 1, killer3.RoleCivilian: 2}},
+		{9, map[engine.Role]int{killer3.RoleKiller: 2, killer3.RolePolice: 2, killer3.RoleDoctor: 1, killer3.RoleCivilian: 4}},
 		{12, map[engine.Role]int{killer3.RoleKiller: 3, killer3.RolePolice: 3, killer3.RoleDoctor: 1, killer3.RoleSniper: 1, killer3.RoleCivilian: 4}},
 		{16, map[engine.Role]int{killer3.RoleKiller: 4, killer3.RolePolice: 4, killer3.RoleDoctor: 1, killer3.RoleSniper: 1, killer3.RoleCivilian: 6}},
 	}

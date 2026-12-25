@@ -95,9 +95,15 @@ func New() *RuleSet { return &RuleSet{} }
 
 func (*RuleSet) Name() string { return Name }
 
-// Preset9 returns 3 killers, 3 polices, 1 doctor, 1 sniper (1 civilian left).
+// Preset9 returns 2 killers, 2 polices, 1 doctor, no sniper (4 civilians left).
+// 平民有 4 个，2v2 双神阵营对打才有足够长的逻辑线。
 func Preset9() map[string]int {
-	return map[string]int{SettingKillers: 3, SettingPolices: 3, SettingDoctors: 1, SettingSnipers: 1}
+	return map[string]int{
+		SettingKillers: 2,
+		SettingPolices: 2,
+		SettingDoctors: 1,
+		SettingSnipers: 0,
+	}
 }
 
 // Preset12 returns 3 killers, 3 polices, 1 doctor, 1 sniper (4 civilians left).

@@ -27,6 +27,7 @@ var (
 // satisfies it.
 type RoomHandle interface {
 	Submit(ctx context.Context, act engine.Action) (room.Event, error)
+	SubmitWithKey(ctx context.Context, act engine.Action, clientMsgID string) (room.Event, error)
 	Advance(ctx context.Context) ([]room.Event, error)
 	View(ctx context.Context, viewerID string) (engine.View, error)
 	EventsSince(ctx context.Context, afterSeq uint64) ([]room.Event, error)
@@ -35,10 +36,12 @@ type RoomHandle interface {
 	Close()
 }
 
-// Router resolves room ids to live handles. In M2 this is an in-process map;
-// a future multi-replica deployment can implement it with ownership routing.
+// Router resolves room ids to live handles. Replicas return a
+// *RemoteRoomError when another instance owns the room; gateways can then
+// forward the request to the owner instead of assuming process locality.
 type Router interface {
 	Lookup(roomID string) (RoomHandle, bool)
+	Route(ctx context.Context, roomID string) (RoomHandle, error)
 }
 
 // Lobby is the create/join/query/close contract for rooms.
@@ -54,6 +57,22 @@ type Lobby interface {
 type Backend interface {
 	Lobby
 	Router
+	ActionSubmitter
+}
+
+// ActionSubmitRequest is a player action plus its optional client-side
+// idempotency key. The actor is always derived from the authenticated token.
+type ActionSubmitRequest struct {
+	RoomID      string
+	PlayerID    string
+	ClientMsgID string
+	Action      engine.Action
+}
+
+// ActionSubmitter submits actions through the router with durable idempotency.
+// The bool result reports whether a stored replay was returned.
+type ActionSubmitter interface {
+	SubmitAction(ctx context.Context, req ActionSubmitRequest) (room.Event, bool, error)
 }
 
 // CreateRoomRequest starts a room with a full seat list. IdempotencyKey is
