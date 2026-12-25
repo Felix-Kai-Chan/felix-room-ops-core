@@ -19,6 +19,10 @@
 （游客 HMAC token、按玩家令牌桶限流、动作幂等去重、WS 重连 `after` 补发）、
 结构化日志 + `/metrics`、优雅退出。当前为单进程路由实现，接口层已为后续多副本路由留出边界。
 
+**M3 前置收尾已完成**：真实 PostgreSQL 18 上验证 Store 集成测试；补齐 `Dockerfile` /
+`docker-compose.yml`（PostgreSQL + server + test profile）与 GitHub Actions CI（含 PG service）；
+README 路线图与里程碑对齐。
+
 ```
 internal/
 ├── engine/                 游戏无关的权威状态模型与 RuleSet 契约
@@ -82,15 +86,28 @@ DATABASE_URL='postgres://user:pass@localhost:5432/felix?sslmode=disable' \
 SESSION_SECRET='change-me-to-a-long-random-secret' \
 go run ./cmd/server
 
-# PG 集成测试（可选）
+# PG 集成测试（设置 TEST_DATABASE_URL 时运行，未设置则跳过 PG 用例）
+createdb felix_test   # 本地 PG 只需执行一次
 TEST_DATABASE_URL='postgres://user:pass@localhost:5432/felix_test?sslmode=disable' \
-go test ./internal/store ./internal/lobby -race -count=1
+go test ./... -race -count=1
+
+# Docker Compose：PostgreSQL 18 + server（PG 映射到宿主 5433，避免占用本机 5432）
+docker compose up --build
+curl -s http://localhost:8080/healthz
+
+# 在容器内跑全量测试（-race，含 PG 集成测试）
+docker compose --profile test run --rm store-test
 ```
 
 常用环境变量：`HTTP_ADDR`（`:8080`）、`DATABASE_URL`、`SESSION_SECRET`、`SESSION_TTL`（`24h`）、
 `RATE_RPS`（`10`，<=0 关闭）、`RATE_BURST`（`20`）、`PHASE_DURATION`（`0` 关闭自动推进）、
 `CHECKPOINT_EVERY`（`16`）、`INBOX_SIZE`（`64`）、`PERSIST_TIMEOUT`（`5s`）、
-`WS_POLL_INTERVAL`（`100ms`）、`SHUTDOWN_TIMEOUT`（`10s`）。
+`WS_POLL_INTERVAL`（`100ms`）、`SHUTDOWN_TIMEOUT`（`10s`）。`docker-compose.yml` 中的 server
+支持用同名环境变量覆盖默认值（如 `SESSION_SECRET=... docker compose up`）。
+
+工程基线：GitHub Actions（`.github/workflows/ci.yml`）在 push / PR 时执行 `gofmt` 校验、
+`go vet`、带 PostgreSQL 18 service 的 `go test ./... -race -count=1`、`go build`，
+以及 `docker compose config` 校验与容器镜像构建（不推送）。
 
 ## M2 HTTP / WS 协议速览
 
@@ -203,5 +220,13 @@ type RuleSet interface {
 
 ## 下一步
 
-M3：AI Agent 主线（受控工具调用/护栏、身份分配与审批、Agent 决策接入房间动作面），
-并按里程碑计划补轻量压测与 pprof 基线记录。
+后续里程碑（M3 起）：
+
+1. **M3 多副本与水平扩展**：PG 房间归属租约 + fencing token 保证单写者；`RoomRouter` 落实为
+   PG 目录 + 转发 / `307` 重定向；恢复抢租约与节点宕机接管；跨重启/跨实例动作幂等与分布式限流；
+   断线重连补发、慢客户端背压的故障演练，轻量压测与 pprof 基线记录。
+2. **M4 AI Agent 旁路层**：Agent 作为玩家接入房间动作面（超时托管/降级）；工具调用白名单、
+   审批、审计与护栏；复盘教练 / Ops Agent 场景落地；LLM 限流、重试、成本与质量观测。
+3. **M5 生产加固**：完整 Prometheus 指标 / tracing / 告警；登录鉴权升级与密钥管理；迁移管理、
+   备份恢复；soak 测试、发布流水线与故障演练。
+4. **M6 玩法与业务扩展**：新 RuleSet 插件接入验证；商城 / 经济 / 广告 / 赛事等运营能力竖切片。
