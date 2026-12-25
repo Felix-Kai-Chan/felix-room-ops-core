@@ -86,3 +86,19 @@ scripts/backup-restore.sh
 - [ ] `/metrics` 有 Agent 指标
 - [ ] 审批流 dry-run → approve → 审计可查
 - [ ] kill owner 后客户端重连且 seq 连续
+
+## 9. 混沌 / staging 校验
+
+```bash
+# lease/fencing、WS 接管、Agent 降级
+TEST_DATABASE_URL='postgres://...' scripts/chaos.sh suite
+
+# 硬杀 owner，验证客户端重连与 after 补发
+DATABASE_URL='postgres://.../felix_demo?sslmode=disable' scripts/chaos.sh owner-kill
+
+# 检查 Kustomize 渲染与官方 API 对象
+scripts/k8s-validate.sh
+
+# staging 冒烟：health + metrics + guest + room + agent dry-run
+BASE='https://felix-staging.example.com' ADMIN_TOKEN='...' scripts/staging-smoke.sh
+```

@@ -48,11 +48,18 @@ Grafana data source `Loki` is configured in the kube-prometheus-stack values.
 Logs include `request_id`, so a failing HTTP request can be correlated with
 structured JSON logs and the agent audit trail.
 
-## 3. Notes
+## 3. OTel tracing
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` (OTLP/HTTP, e.g. `http://otel-collector.monitoring:4318`)
+to emit spans for HTTP requests, Agent runs, tool calls and approvals. `request_id`
+is attached to spans/logs, and trace headers are propagated when a request is
+proxied to the room owner. Empty endpoint keeps the noop tracer.
+
+To view traces add a collector + Tempo/Jaeger; the app only needs the OTLP
+endpoint and optional `OTEL_EXPORTER_OTLP_HEADERS` (`k=v,k2=v2`).
+
+## 4. Notes
 
 - `/metrics` requires `ADMIN_TOKEN` in production; keep that Secret out of git.
 - The pprof port (6060) is only allowed from the `monitoring` namespace by the
   NetworkPolicy in `deploy/k8s/base/networkpolicy.yaml`.
-- OTel tracing is intentionally not enabled yet: the current correlation unit
-  is `X-Request-ID` + structured logs. Adding OTel would require a collector,
-  exporter endpoint and span propagation through WS/proxy; see `docs/runbook.md`.

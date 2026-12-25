@@ -18,11 +18,15 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/propagation"
 
 	"felix-room-ops-core/internal/agent"
 	"felix-room-ops-core/internal/engine"
 	"felix-room-ops-core/internal/identity"
 	"felix-room-ops-core/internal/lobby"
+	"felix-room-ops-core/internal/matchmaking"
 	"felix-room-ops-core/internal/room"
 )
 
@@ -69,6 +73,7 @@ type Gateway struct {
 	upgrade websocket.Upgrader
 	agent   *agent.Service
 	oidc    *oidcRuntime
+	match   *matchmaking.Queue
 }
 
 func New(backend lobby.Backend, opts Options) (*Gateway, error) {
@@ -110,6 +115,7 @@ func New(backend lobby.Backend, opts Options) (*Gateway, error) {
 		metrics: newMetrics(),
 		logger:  opts.Logger,
 		agent:   opts.Agent,
+		match:   matchmaking.New(opts.Now),
 	}
 	if opts.OIDC.enabled() {
 		g.oidc = newOIDCRuntime(opts.OIDC, opts.Users, opts.Now, opts.Logger)
@@ -148,6 +154,12 @@ func (g *Gateway) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/refresh", g.handleRefresh)
 	mux.HandleFunc("GET /api/v1/auth/oidc/login", g.handleOIDCLogin)
 	mux.HandleFunc("GET /api/v1/auth/oidc/callback", g.handleOIDCCallback)
+	mux.HandleFunc("GET /api/v1/admin/rooms", g.handleAdminRooms)
+	mux.HandleFunc("GET /api/v1/admin/users", g.handleAdminUsers)
+	mux.HandleFunc("POST /api/v1/matchmaking/join", g.handleMatchJoin)
+	mux.HandleFunc("DELETE /api/v1/matchmaking/leave", g.handleMatchLeave)
+	mux.HandleFunc("GET /api/v1/matchmaking/status", g.handleMatchStatus)
+	mux.HandleFunc("GET /api/v1/rooms/{roomID}/spectate", g.handleSpectate)
 	mux.HandleFunc("POST /api/v1/rooms", g.handleCreateRoom)
 	mux.HandleFunc("GET /api/v1/rooms", g.handleListRooms)
 	mux.HandleFunc("GET /api/v1/rooms/{roomID}", g.roomRoute(g.handleGetRoom))
@@ -246,6 +258,12 @@ func (g *Gateway) observe(next http.Handler) http.Handler {
 		}
 		r.Header.Set("X-Request-ID", requestID)
 		w.Header().Set("X-Request-ID", requestID)
+
+		ctx, span := otel.Tracer("felix/gateway").Start(r.Context(), "http.request")
+		defer span.End()
+		r = r.WithContext(ctx)
+		otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(r.Header))
+
 		sw := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(sw, r)
 		status := sw.status
@@ -256,6 +274,12 @@ func (g *Gateway) observe(next http.Handler) http.Handler {
 		if route == "" {
 			route = "unmatched"
 		}
+		span.SetAttributes(
+			attribute.String("http.method", r.Method),
+			attribute.String("http.route", route),
+			attribute.Int("http.status_code", status),
+			attribute.String("request.id", requestID),
+		)
 		g.metrics.IncHTTP(route, status)
 		level := slog.LevelInfo
 		if status >= 500 {
@@ -263,6 +287,7 @@ func (g *Gateway) observe(next http.Handler) http.Handler {
 		}
 		g.logger.Log(r.Context(), level, "http_request",
 			"request_id", requestID,
+			"trace_id", span.SpanContext().TraceID().String(),
 			"method", r.Method,
 			"route", route,
 			"status", status,

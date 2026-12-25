@@ -6,6 +6,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 type toolDef struct {
@@ -189,6 +192,9 @@ func (s *Service) executeTool(ctx context.Context, name string, args map[string]
 		s.stats.toolErrors.Add(1)
 		return nil, call, err
 	}
+	ctx, span := otel.Tracer("felix/agent").Start(ctx, "agent.tool")
+	defer span.End()
+	span.SetAttributes(attribute.String("tool.name", name))
 	start := time.Now()
 	result, err := tool.Run(ctx, args)
 	call.DurationMS = time.Since(start).Milliseconds()
@@ -197,6 +203,7 @@ func (s *Service) executeTool(ctx context.Context, name string, args map[string]
 	if err != nil {
 		call.Error = err.Error()
 		s.stats.toolErrors.Add(1)
+		span.SetAttributes(attribute.Bool("tool.error", true))
 		return nil, call, err
 	}
 	return result, call, nil

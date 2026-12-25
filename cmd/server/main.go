@@ -20,6 +20,7 @@ import (
 	"felix-room-ops-core/internal/identity"
 	"felix-room-ops-core/internal/identity/identitystore"
 	"felix-room-ops-core/internal/lobby"
+	"felix-room-ops-core/internal/observability"
 	"felix-room-ops-core/internal/ruleset/killer3"
 	"felix-room-ops-core/internal/ruleset/werewolf"
 	"felix-room-ops-core/internal/store"
@@ -39,6 +40,11 @@ type config struct {
 	OIDCRedirectURL  string
 	OIDCFrontendURL  string
 	OIDCScopes       []string
+	OTELEndpoint     string
+	OTELServiceName  string
+	OTELInsecure     bool
+	OTELSampleRatio  float64
+	OTELHeaders      map[string]string
 	RateRPS          float64
 	RateBurst        int
 	PhaseDuration    time.Duration
@@ -79,6 +85,24 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	shutdownTracing, err := observability.InitTracing(ctx, observability.TracingConfig{
+		Endpoint:    cfg.OTELEndpoint,
+		Insecure:    cfg.OTELInsecure,
+		ServiceName: cfg.OTELServiceName,
+		SampleRatio: cfg.OTELSampleRatio,
+		Headers:     cfg.OTELHeaders,
+	})
+	if err != nil {
+		logger.Error("tracing_init_failed", "error", err)
+		os.Exit(1)
+	}
+	defer func() {
+		if err := shutdownTracing(context.Background()); err != nil {
+			logger.Warn("tracing_shutdown_failed", "error", err)
+		}
+	}()
+	logger.Info("tracing_ready", "enabled", cfg.OTELEndpoint != "", "endpoint", cfg.OTELEndpoint)
 
 	var st lobby.Store
 	var leases lobby.LeaseStore
@@ -282,6 +306,11 @@ func loadConfig() (config, error) {
 		OIDCRedirectURL:  os.Getenv("OIDC_REDIRECT_URL"),
 		OIDCFrontendURL:  os.Getenv("OIDC_FRONTEND_REDIRECT"),
 		OIDCScopes:       splitCSV(envOr("OIDC_SCOPES", "openid,email,profile")),
+		OTELEndpoint:     os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
+		OTELServiceName:  envOr("OTEL_SERVICE_NAME", "felix-room-ops-core"),
+		OTELInsecure:     envBoolOr("OTEL_INSECURE", false),
+		OTELSampleRatio:  envFloatOr("OTEL_SAMPLE_RATIO", 1),
+		OTELHeaders:      parseKV(os.Getenv("OTEL_EXPORTER_OTLP_HEADERS")),
 		RateRPS:          envFloatOr("RATE_RPS", 10),
 		RateBurst:        envIntOr("RATE_BURST", 20),
 		PhaseDuration:    envDurationOr("PHASE_DURATION", 0),
@@ -368,6 +397,31 @@ func splitCSV(raw string) []string {
 		if s := strings.TrimSpace(part); s != "" {
 			out = append(out, s)
 		}
+	}
+	return out
+}
+
+func envBoolOr(key string, fallback bool) bool {
+	v := strings.TrimSpace(strings.ToLower(os.Getenv(key)))
+	if v == "" {
+		return fallback
+	}
+	return v == "1" || v == "true" || v == "yes" || v == "on"
+}
+
+func parseKV(raw string) map[string]string {
+	out := map[string]string{}
+	for _, part := range strings.Split(raw, ",") {
+		key, value, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if !ok {
+			continue
+		}
+		if key = strings.TrimSpace(key); key != "" {
+			out[key] = strings.TrimSpace(value)
+		}
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }

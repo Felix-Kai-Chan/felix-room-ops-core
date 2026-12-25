@@ -11,10 +11,13 @@ import (
 type CleanupResult struct {
 	ActionKeys  int64
 	RateBuckets int64
+	Checkpoints int64
 }
 
 // Cleanup removes expired action idempotency keys and stale shared rate-limit
-// buckets. Both tables are append-heavy; without TTL they grow forever.
+// buckets, and compacts older room checkpoints down to the latest snapshot per
+// room. The latest checkpoint is sufficient for recovery; older snapshots only
+// consume storage.
 //
 // actionTTL / rateTTL <= 0 disables that table's cleanup.
 func (p *PG) Cleanup(ctx context.Context, actionTTL, rateTTL time.Duration) (CleanupResult, error) {
@@ -39,6 +42,18 @@ func (p *PG) Cleanup(ctx context.Context, actionTTL, rateTTL time.Duration) (Cle
 		}
 		out.RateBuckets, _ = res.RowsAffected()
 	}
+	res, err := p.db.ExecContext(ctx, `
+		DELETE FROM room_checkpoints old
+		USING room_checkpoints latest
+		WHERE old.room_id = latest.room_id
+		  AND latest.seq = (
+		      SELECT max(seq) FROM room_checkpoints x WHERE x.room_id = old.room_id
+		  )
+		  AND old.seq < latest.seq`)
+	if err != nil {
+		return out, fmt.Errorf("store: compact room_checkpoints: %w", err)
+	}
+	out.Checkpoints, _ = res.RowsAffected()
 	return out, nil
 }
 
@@ -62,8 +77,8 @@ func (p *PG) CleanupLoop(ctx context.Context, interval, actionTTL, rateTTL time.
 				slog.Warn("store_cleanup_failed", "error", err.Error())
 				continue
 			}
-			if res.ActionKeys > 0 || res.RateBuckets > 0 {
-				slog.Info("store_cleanup_done", "action_keys", res.ActionKeys, "rate_buckets", res.RateBuckets)
+			if res.ActionKeys > 0 || res.RateBuckets > 0 || res.Checkpoints > 0 {
+				slog.Info("store_cleanup_done", "action_keys", res.ActionKeys, "rate_buckets", res.RateBuckets, "checkpoints", res.Checkpoints)
 			}
 		}
 	}

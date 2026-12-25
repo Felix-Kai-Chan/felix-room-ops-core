@@ -117,6 +117,7 @@ type oidcClaims struct {
 	Subject string `json:"sub"`
 	Email   string `json:"email"`
 	Name    string `json:"name"`
+	Role    string `json:"role"`
 }
 
 func (o *oidcRuntime) complete(ctx context.Context, state, code string) (identity.User, Guest, error) {
@@ -148,6 +149,7 @@ func (o *oidcRuntime) complete(ctx context.Context, state, code string) (identit
 		Subject:  claims.Subject,
 		Email:    claims.Email,
 		Name:     claims.Name,
+		Role:     identity.NormalizeRole(claims.Role),
 	})
 	if err != nil {
 		return identity.User{}, Guest{}, err

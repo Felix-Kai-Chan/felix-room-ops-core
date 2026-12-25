@@ -12,6 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+
 	"felix-room-ops-core/internal/lobby"
 	"felix-room-ops-core/internal/room"
 )
@@ -147,6 +150,13 @@ func (s *Service) PromptList() []Prompt { return s.prompts.List() }
 func (s *Service) CreateRun(ctx context.Context, roomID, actorID string, req CreateRunRequest) (Run, error) {
 	roomID = strings.TrimSpace(roomID)
 	actorID = strings.TrimSpace(actorID)
+	ctx, span := otel.Tracer("felix/agent").Start(ctx, "agent.create_run")
+	defer span.End()
+	span.SetAttributes(
+		attribute.String("room.id", roomID),
+		attribute.String("actor.id", actorID),
+		attribute.String("agent.scenario", req.Scenario),
+	)
 	if roomID == "" || actorID == "" {
 		return Run{}, fmt.Errorf("%w: room_id and player_id are required", ErrInvalidRequest)
 	}
@@ -317,6 +327,12 @@ func (s *Service) CreateRun(ctx context.Context, roomID, actorID string, req Cre
 			Summary: draft.Summary, Note: errText,
 		})
 	}
+	span.SetAttributes(
+		attribute.String("agent.run_id", run.ID),
+		attribute.String("agent.status", string(run.Status)),
+		attribute.String("agent.draft_kind", draftKind(run.Draft)),
+		attribute.Bool("agent.degraded", run.Degraded),
+	)
 	return run, nil
 }
 
@@ -386,6 +402,9 @@ func (s *Service) ListAudit(ctx context.Context, actorID, roomID string, limit i
 // player actions are submitted through the durable SubmitAction path with an
 // idempotency key derived from the run id.
 func (s *Service) Decide(ctx context.Context, actorID, runID string, req DecisionRequest) (Run, error) {
+	ctx, span := otel.Tracer("felix/agent").Start(ctx, "agent.decide")
+	defer span.End()
+	span.SetAttributes(attribute.String("actor.id", actorID), attribute.String("agent.run_id", runID), attribute.String("agent.decision", req.Kind))
 	run, err := s.store.GetRun(ctx, runID)
 	if err != nil {
 		return Run{}, err

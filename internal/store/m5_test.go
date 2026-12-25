@@ -128,22 +128,32 @@ func TestPGCleanupActionKeysAndRateBuckets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("insert old rate bucket: %v", err)
 	}
+	for seq := 1; seq <= 3; seq++ {
+		if _, err := pg.DB().ExecContext(ctx, `
+			INSERT INTO room_checkpoints (room_id, seq, snapshot)
+			VALUES ($1, $2, $3::bytea)`, roomID, seq, []byte("snapshot")); err != nil {
+			t.Fatalf("insert checkpoint %d: %v", seq, err)
+		}
+	}
 
 	res, err := pg.Cleanup(ctx, time.Hour, time.Hour)
 	if err != nil {
 		t.Fatalf("Cleanup: %v", err)
 	}
-	if res.ActionKeys < 1 || res.RateBuckets < 1 {
-		t.Fatalf("cleanup result = %+v, want both >= 1", res)
+	if res.ActionKeys < 1 || res.RateBuckets < 1 || res.Checkpoints < 2 {
+		t.Fatalf("cleanup result = %+v, want all counters >= expected", res)
 	}
-	var actionCount, rateCount int
+	var actionCount, rateCount, cpCount int
 	if err := pg.DB().QueryRowContext(ctx, `SELECT count(*) FROM action_keys WHERE room_id=$1 AND client_msg_id=$2`, roomID, actionKey).Scan(&actionCount); err != nil {
 		t.Fatalf("count action_keys: %v", err)
 	}
 	if err := pg.DB().QueryRowContext(ctx, `SELECT count(*) FROM rate_limit_buckets WHERE player_id=$1`, playerID).Scan(&rateCount); err != nil {
 		t.Fatalf("count rate buckets: %v", err)
 	}
-	if actionCount != 0 || rateCount != 0 {
-		t.Fatalf("cleanup left rows: actions=%d rates=%d", actionCount, rateCount)
+	if err := pg.DB().QueryRowContext(ctx, `SELECT count(*) FROM room_checkpoints WHERE room_id=$1`, roomID).Scan(&cpCount); err != nil {
+		t.Fatalf("count checkpoints: %v", err)
+	}
+	if actionCount != 0 || rateCount != 0 || cpCount != 1 {
+		t.Fatalf("cleanup left rows: actions=%d rates=%d checkpoints=%d", actionCount, rateCount, cpCount)
 	}
 }
