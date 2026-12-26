@@ -10,11 +10,14 @@
 ./scripts/demo.sh portal     # 卡通总入口 + 两个客户端 + 后端
 ./scripts/demo.sh werewolf   # 直接进狼人杀演示房
 ./scripts/demo.sh killer3    # 直接进杀手 3.0 演示房
+./scripts/demo.sh ops        # Ops Control Plane（:5177）
+./scripts/demo.sh all        # 总入口 + 两个玩家端 + Ops
 ```
 
-- `apps/game-portal`：卡通风格总入口，选择狼人杀或杀手 3.0
-- `apps/werewolf-web`：狼人杀 · 网易羊皮纸暖亮风
-- `apps/killer3-web`：杀手 3.0 · 复古警匪档案风
+- `apps/game-portal`：卡通风格总入口，选择狼人杀或杀手 3.0（:5180）
+- `apps/werewolf-web`：狼人杀 · 网易羊皮纸暖亮风（:5175）
+- `apps/killer3-web`：杀手 3.0 · 复古警匪档案风（:5176）
+- `apps/ops-web`：多房间 Control Plane + AI Agent 治理后台（:5177）
 
 ## 狼人杀专属玩家端 `apps/werewolf-web`
 
@@ -23,7 +26,7 @@
 ```bash
 cd apps/werewolf-web
 npm install
-npm run dev            # http://127.0.0.1:5181
+npm run dev            # http://127.0.0.1:5175
 ```
 
 - 自动登录/建房：Landing 页「演示模式」按钮（URL 参数可由 `.env` 配置）
@@ -247,7 +250,7 @@ docker compose --profile test run --rm store-test
 ```bash
 cd web
 npm install
-npm run dev        # http://127.0.0.1:5175，代理 /api 与 WS 到 :10000
+npm run dev        # http://127.0.0.1:5178，代理 /api 与 WS 到 :10000
 ```
 
 - 默认代理 `http://127.0.0.1:10000`，可用 `VITE_API_PROXY` 覆盖。

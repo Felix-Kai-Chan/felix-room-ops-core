@@ -5,7 +5,7 @@
 ```bash
 cd apps/werewolf-web
 npm install
-npm run dev            # http://127.0.0.1:5181
+npm run dev            # http://127.0.0.1:5175
 ```
 
 默认代理 `http://127.0.0.1:10000`，可用 `VITE_API_PROXY` 覆盖。

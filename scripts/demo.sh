@@ -8,8 +8,9 @@ TARGET="${1:-portal}"
 OPEN="${OPEN:-1}"
 API_PORT="${API_PORT:-10000}"
 PORTAL_PORT="${PORTAL_PORT:-5180}"
-WEREWOLF_PORT="${WEREWOLF_PORT:-5181}"
-KILLER3_PORT="${KILLER3_PORT:-5182}"
+WEREWOLF_PORT="${WEREWOLF_PORT:-5175}"
+KILLER3_PORT="${KILLER3_PORT:-5176}"
+OPS_PORT="${OPS_PORT:-5177}"
 BIN="${FELIX_DEMO_BIN:-/tmp/felix-demo-server}"
 
 PIDS=()
@@ -17,20 +18,22 @@ STARTED_API=0
 
 usage() {
   cat <<'USAGE'
-usage: ./scripts/demo.sh [portal|werewolf|killer3|all]
+usage: ./scripts/demo.sh [portal|werewolf|killer3|ops|all]
 
   portal    卡通总入口 + 两个客户端（推荐）
   werewolf  只启动狼人杀客户端并自动进演示房
   killer3   只启动杀手 3.0 客户端并自动进演示房
-  all       同 portal
+  ops       只启动 Ops Control Plane
+  all       portal + werewolf + killer3 + ops
 
 env:
   OPEN=0            不自动打开浏览器
   API_PORT=10000    后端端口
   PHASE_DURATION=0 后端自动推进（剧本由前端导演自动推进）
   PORTAL_PORT=5180  总入口端口
-  WEREWOLF_PORT=5181
-  KILLER3_PORT=5182
+  WEREWOLF_PORT=5175
+  KILLER3_PORT=5176
+  OPS_PORT=5177      Ops Control Plane 端口
 USAGE
 }
 
@@ -56,9 +59,11 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 case "$TARGET" in
-  portal|all) START_PORTAL=1; START_WEREWOLF=1; START_KILLER3=1; OPEN_PATH="" ;;
-  werewolf) START_PORTAL=0; START_WEREWOLF=1; START_KILLER3=0; OPEN_PATH="?demo=1" ;;
-  killer3) START_PORTAL=0; START_WEREWOLF=0; START_KILLER3=1; OPEN_PATH="?demo=1" ;;
+  portal) START_PORTAL=1; START_WEREWOLF=1; START_KILLER3=1; START_OPS=0; OPEN_PATH="" ;;
+  all) START_PORTAL=1; START_WEREWOLF=1; START_KILLER3=1; START_OPS=1; OPEN_PATH="" ;;
+  werewolf) START_PORTAL=0; START_WEREWOLF=1; START_KILLER3=0; START_OPS=0; OPEN_PATH="?demo=1" ;;
+  killer3) START_PORTAL=0; START_WEREWOLF=0; START_KILLER3=1; START_OPS=0; OPEN_PATH="?demo=1" ;;
+  ops) START_PORTAL=0; START_WEREWOLF=0; START_KILLER3=0; START_OPS=1; OPEN_PATH="" ;;
   -h|--help|help) usage; exit 0 ;;
   *) usage >&2; exit 2 ;;
 esac
@@ -110,9 +115,12 @@ start_web() {
 [ "$START_PORTAL" = "1" ] && start_web "apps/game-portal" "$PORTAL_PORT" "portal" "/tmp/felix-demo-portal.log"
 [ "$START_WEREWOLF" = "1" ] && start_web "apps/werewolf-web" "$WEREWOLF_PORT" "werewolf-web" "/tmp/felix-demo-werewolf.log"
 [ "$START_KILLER3" = "1" ] && start_web "apps/killer3-web" "$KILLER3_PORT" "killer3-web" "/tmp/felix-demo-killer3.log"
+[ "$START_OPS" = "1" ] && start_web "apps/ops-web" "$OPS_PORT" "ops-web" "/tmp/felix-demo-ops.log"
 
 if [ "$START_PORTAL" = "1" ]; then
   OPEN_URL="http://127.0.0.1:$PORTAL_PORT/"
+elif [ "$START_OPS" = "1" ]; then
+  OPEN_URL="http://127.0.0.1:$OPS_PORT/"
 elif [ "$START_WEREWOLF" = "1" ]; then
   OPEN_URL="http://127.0.0.1:$WEREWOLF_PORT/$OPEN_PATH"
 else
@@ -123,6 +131,7 @@ echo "demo: ready"
 [ "$START_PORTAL" = "1" ] && echo "  Portal:   http://127.0.0.1:$PORTAL_PORT/"
 [ "$START_WEREWOLF" = "1" ] && echo "  Werewolf: http://127.0.0.1:$WEREWOLF_PORT/"
 [ "$START_KILLER3" = "1" ] && echo "  Killer3:  http://127.0.0.1:$KILLER3_PORT/"
+[ "$START_OPS" = "1" ] && echo "  Ops:      http://127.0.0.1:$OPS_PORT/"
 echo "  API:      http://127.0.0.1:$API_PORT"
 echo "  Logs:     /tmp/felix-demo-*.log"
 echo ""

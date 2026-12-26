@@ -9,9 +9,10 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
-    port: 5181,
+    port: 5175,
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true, ws: true },
+      '/ws': { target: apiTarget, changeOrigin: true, ws: true },
       '/healthz': { target: apiTarget, changeOrigin: true },
     },
   },

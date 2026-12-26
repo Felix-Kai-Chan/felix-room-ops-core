@@ -5,7 +5,7 @@
 ```bash
 cd apps/killer3-web
 npm install
-npm run dev            # http://127.0.0.1:5182
+npm run dev            # http://127.0.0.1:5176
 
 # 或从仓库根目录一键启动后端 + 本客户端
 ./scripts/demo.sh killer3

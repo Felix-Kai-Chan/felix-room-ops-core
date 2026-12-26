@@ -8,6 +8,9 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5180,
-    proxy: { '/api': { target: process.env.VITE_API_PROXY || 'http://127.0.0.1:10000', changeOrigin: true } },
+    proxy: {
+      '/api': { target: process.env.VITE_API_PROXY || 'http://127.0.0.1:10000', changeOrigin: true, ws: true },
+      '/ws': { target: process.env.VITE_API_PROXY || 'http://127.0.0.1:10000', changeOrigin: true, ws: true },
+    },
   },
 })

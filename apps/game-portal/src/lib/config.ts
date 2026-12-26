@@ -5,8 +5,8 @@ function url(value: unknown, fallback: string): string {
 }
 
 export const PORTAL_CONFIG = {
-  werewolfUrl: url(env.VITE_WEREWOLF_URL, 'http://127.0.0.1:5181'),
-  killer3Url: url(env.VITE_KILLER3_URL, 'http://127.0.0.1:5182'),
+  werewolfUrl: url(env.VITE_WEREWOLF_URL, 'http://127.0.0.1:5175'),
+  killer3Url: url(env.VITE_KILLER3_URL, 'http://127.0.0.1:5176'),
   demoQuery: url(env.VITE_DEMO_QUERY, '?demo=1'),
 } as const
 
