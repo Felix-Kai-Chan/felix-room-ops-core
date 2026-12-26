@@ -54,6 +54,8 @@ export interface Guest {
 
 export interface RoomInfo {
   room_id: string
+  owner?: string
+  fencing_token?: number
   rule_set: string
   phase: string
   round: number

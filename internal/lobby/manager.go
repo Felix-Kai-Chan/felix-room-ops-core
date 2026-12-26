@@ -805,18 +805,31 @@ func (m *Manager) buildInfo(ctx context.Context, h RoomHandle, stored StoredRoom
 	for _, p := range view.Players {
 		players = append(players, PlayerInfo{ID: p.ID, Seat: p.Seat, Alive: p.Alive})
 	}
+	owner := m.instanceID
+	if owner == "" {
+		owner = "local"
+	}
+	var fencingToken uint64
+	if m.leases != nil {
+		if lease, lerr := m.leases.GetLease(ctx, stored.RoomID); lerr == nil {
+			owner = lease.InstanceID
+			fencingToken = lease.FencingToken
+		}
+	}
 	return RoomInfo{
-		RoomID:    stored.RoomID,
-		RuleSet:   stored.RuleSet,
-		Phase:     status.Phase,
-		Round:     status.Round,
-		Finished:  status.Finished,
-		Winner:    status.Winner,
-		Players:   players,
-		LatestSeq: status.LatestSeq,
-		Deadline:  status.Deadline,
-		CreatedAt: stored.CreatedAt,
-		UpdatedAt: stored.UpdatedAt,
+		RoomID:       stored.RoomID,
+		Owner:        owner,
+		FencingToken: fencingToken,
+		RuleSet:      stored.RuleSet,
+		Phase:        status.Phase,
+		Round:        status.Round,
+		Finished:     status.Finished,
+		Winner:       status.Winner,
+		Players:      players,
+		LatestSeq:    status.LatestSeq,
+		Deadline:     status.Deadline,
+		CreatedAt:    stored.CreatedAt,
+		UpdatedAt:    stored.UpdatedAt,
 	}, nil
 }
 

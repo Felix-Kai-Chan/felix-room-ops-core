@@ -65,7 +65,7 @@ export function RoomsView({ ops, onRunCreated, query: globalQuery }: { ops: Ops;
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex items-center gap-2"><h1 className="text-lg font-semibold tracking-tight text-zinc-100">{tr('Rooms', '房间')}</h1><SourceBadge source="live" /></div>
-          <p className="mt-1 text-xs text-zinc-500">{tr('Multi-room Control Plane · owner / fencing_token not exposed by backend, shown as MOCK', '多房间 Control Plane · owner / fencing_token 后端暂未暴露，按 MOCK 展示')}</p>
+          <p className="mt-1 text-xs text-zinc-500">{tr('Multi-room Control Plane · owner / fencing_token not exposed by backend, shown as MOCK', '多房间 Control Plane · owner / fencing_token 来自后端 /admin/rooms')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2">
@@ -116,8 +116,8 @@ export function RoomsView({ ops, onRunCreated, query: globalQuery }: { ops: Ops;
                   <td className="px-3 py-3"><Badge variant="outline" className="font-mono text-[9px]">{room.rule_set}</Badge></td>
                   <td className="px-3 py-3"><Badge variant={room.finished ? 'muted' : 'success'}>{room.finished ? tr('finished', '已结束') : tr('active', '进行中')}</Badge><span className="ml-2 font-mono text-[9px] text-zinc-500">R{room.round} · {room.phase}</span></td>
                   <td className="px-3 py-3 font-mono text-[10px] text-zinc-400">{room.players.filter((p) => p.alive).length}/{room.players.length}</td>
-                  <td className="px-3 py-3"><div className="flex items-center gap-1"><span className="max-w-[120px] truncate font-mono text-[10px] text-zinc-400">{room.players[0]?.id ?? '—'}</span><Badge variant="warning">MOCK</Badge></div></td>
-                  <td className="px-3 py-3"><div className="flex items-center gap-1"><span className="font-mono text-[10px] text-zinc-500">{room.room_id.slice(-8)}</span><Badge variant="warning">MOCK</Badge></div></td>
+                  <td className="px-3 py-3"><div className="flex items-center gap-1"><span className="max-w-[120px] truncate font-mono text-[10px] text-zinc-300">{room.owner ?? '—'}</span><Badge variant={room.owner ? 'success' : 'warning'}>{room.owner ? 'LIVE' : 'MOCK'}</Badge></div></td>
+                  <td className="px-3 py-3"><div className="flex items-center gap-1"><span className="font-mono text-[10px] text-zinc-400">{room.fencing_token ?? '—'}</span><Badge variant={room.fencing_token !== undefined ? 'success' : 'warning'}>{room.fencing_token !== undefined ? 'LIVE' : 'MOCK'}</Badge></div></td>
                   <td className="px-3 py-3"><div className="flex items-center gap-1"><span className="font-mono text-[11px] text-zinc-300">{room.latest_seq}</span><Badge variant="success">LIVE</Badge></div></td>
                   <td className="px-3 py-3 font-mono text-[9px] text-zinc-500">{formatClock(room.updated_at)}</td>
                   <td className="px-4 py-3 text-right">

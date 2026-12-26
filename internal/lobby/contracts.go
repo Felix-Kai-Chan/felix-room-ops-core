@@ -105,17 +105,19 @@ type PlayerInfo struct {
 // RoomInfo is the lobby view of a room. It never contains roles or private
 // ruleset data.
 type RoomInfo struct {
-	RoomID    string         `json:"room_id"`
-	RuleSet   string         `json:"rule_set"`
-	Phase     engine.Phase   `json:"phase"`
-	Round     int            `json:"round"`
-	Finished  bool           `json:"finished"`
-	Winner    engine.Faction `json:"winner,omitempty"`
-	Players   []PlayerInfo   `json:"players"`
-	LatestSeq uint64         `json:"latest_seq"`
-	Deadline  time.Time      `json:"deadline,omitempty"`
-	CreatedAt time.Time      `json:"created_at"`
-	UpdatedAt time.Time      `json:"updated_at"`
+	RoomID       string         `json:"room_id"`
+	Owner        string         `json:"owner"`
+	FencingToken uint64         `json:"fencing_token"`
+	RuleSet      string         `json:"rule_set"`
+	Phase        engine.Phase   `json:"phase"`
+	Round        int            `json:"round"`
+	Finished     bool           `json:"finished"`
+	Winner       engine.Faction `json:"winner,omitempty"`
+	Players      []PlayerInfo   `json:"players"`
+	LatestSeq    uint64         `json:"latest_seq"`
+	Deadline     time.Time      `json:"deadline,omitempty"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
 }
 
 // StoredRoom is the durable lobby metadata for one room.

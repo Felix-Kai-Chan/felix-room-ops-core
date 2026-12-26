@@ -151,8 +151,8 @@ export function RoomWorkbench({ room, ops, onBack, onRunCreated }: { room: RoomI
       </Card>
 
       <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-zinc-600">
-        <span>{tr('owner', '房主')} <Badge variant="warning">MOCK</Badge> {room.players[0]?.id ?? '—'}</span>
-        <span>fencing_token <Badge variant="warning">MOCK</Badge> {room.room_id.slice(-8)}</span>
+        <span>{tr('owner', '房主')} <Badge variant={room.owner ? 'success' : 'warning'}>{room.owner ? 'LIVE' : 'MOCK'}</Badge> {room.owner ?? '—'}</span>
+        <span>fencing_token <Badge variant={room.fencing_token !== undefined ? 'success' : 'warning'}>{room.fencing_token !== undefined ? 'LIVE' : 'MOCK'}</Badge> {room.fencing_token ?? '—'}</span>
         <span>seq <Badge variant="success">LIVE</Badge> {room.latest_seq}</span>
         <span>{tr('updated', '更新于')} {formatClock(room.updated_at)}</span>
       </div>
