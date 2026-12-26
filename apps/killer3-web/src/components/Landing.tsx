@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Archive, BriefcaseBusiness, Dices, Eye, FileSearch, Fingerprint, LogIn, Shield, Stamp } from 'lucide-react'
+import { Archive, BriefcaseBusiness, Dices, Eye, FileSearch, Fingerprint, Home, LogIn, Shield, Stamp } from 'lucide-react'
+import { APP_CONFIG } from '@/lib/config'
 import { cn } from '@/lib/utils'
 
 interface LandingProps {
@@ -23,8 +24,13 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
             <div className="font-code text-[9px] tracking-[.26em] text-mutedink">KILLER 3.0 / CASE ARCHIVE</div>
           </div>
         </div>
-        <div className="hidden items-center gap-1 border border-mutedink/40 bg-ivory/60 px-3 py-1.5 font-code text-[9px] text-mutedink sm:flex">
-          <Shield className="h-3 w-3 text-inkblue" /> 警匪档案 · 机密级
+        <div className="flex items-center gap-2">
+          <a href={APP_CONFIG.portalUrl} className="inline-flex items-center gap-1 border border-mutedink/40 bg-ivory/70 px-3 py-1.5 font-code text-[9px] text-inkblue hover:bg-ivory">
+            <Home className="h-3 w-3" /> 返回首页
+          </a>
+          <div className="hidden items-center gap-1 border border-mutedink/40 bg-ivory/60 px-3 py-1.5 font-code text-[9px] text-mutedink sm:flex">
+            <Shield className="h-3 w-3 text-inkblue" /> 警匪档案 · 机密级
+          </div>
         </div>
       </header>
 
@@ -37,7 +43,7 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
             档案已经开封，<br /><span className="text-crimson">凶手就在名单里。</span>
           </h1>
           <p className="mt-5 max-w-xl text-sm leading-7 text-mutedink">
-            杀手、警察、医生、狙击手与平民，十二个身份写进同一份卷宗。
+            杀手、警察、医生、狙击手与平民，六到十六个身份写进同一份卷宗。
             夜间行动、交叉证词、投票结案——这里只服务《杀手 3.0》档案桌。
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
@@ -53,10 +59,10 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
           </div>
           <div className="mt-5 flex items-center gap-2 font-code text-[10px] text-mutedink">
             <span>档案人数</span>
-            {[6, 9, 12].map((n) => (
+            {[6, 9, 12, 16].map((n) => (
               <button key={n} type="button" onClick={() => setSeats(n)} className={cn('border px-2.5 py-1', seats === n ? 'border-inkblue bg-inkblue text-ivory' : 'border-mutedink/40 bg-ivory text-mutedink')}>{n}</button>
             ))}
-            <span className="ml-1 text-mutedink/65">默认 12 人标准档案</span>
+            <span className="ml-1 text-mutedink/65">默认 12 人标准档案 · 支持 16 人局</span>
           </div>
         </section>
 

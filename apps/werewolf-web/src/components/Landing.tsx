@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { BookOpen, Crown, Dices, DoorOpen, Eye, LogIn, Moon, Sparkles, Users } from 'lucide-react'
+import { BookOpen, Crown, Dices, DoorOpen, Eye, Home, LogIn, Moon, Sparkles, Users } from 'lucide-react'
+import { APP_CONFIG } from '@/lib/config'
 import { cn } from '@/lib/utils'
 
 interface LandingProps {
@@ -23,21 +24,26 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
             <div className="font-code text-[9px] tracking-[.28em] text-mutedink">WEREWOLF · CLASSIC</div>
           </div>
         </div>
-        <div className="hidden items-center gap-1 rounded-full border border-gold/40 bg-ivory/50 px-3 py-1.5 text-[10px] text-mutedink sm:flex">
-          <Sparkles className="h-3 w-3 text-gold-deep" /> 暖光古典 · 羊皮纸牌桌
+        <div className="flex items-center gap-2">
+          <a href={APP_CONFIG.portalUrl} className="inline-flex items-center gap-1 rounded-full border border-gold/40 bg-ivory/60 px-3 py-1.5 text-[10px] text-gold-deep hover:bg-ivory">
+            <Home className="h-3 w-3" /> 返回首页
+          </a>
+          <div className="hidden items-center gap-1 rounded-full border border-gold/40 bg-ivory/50 px-3 py-1.5 text-[10px] text-mutedink sm:flex">
+            <Sparkles className="h-3 w-3 text-gold-deep" /> 暖光古典 · 羊皮纸牌桌
+          </div>
         </div>
       </header>
 
       <main className="grid flex-1 items-center gap-8 py-10 lg:grid-cols-[1.05fr_.95fr]">
         <section>
           <div className="inline-flex items-center gap-2 rounded-full border border-gold/45 bg-ivory/55 px-3 py-1 font-code text-[10px] tracking-[.18em] text-gold-deep">
-            <Crown className="h-3 w-3" /> CLASSIC 12 · 预女猎白
+            <Crown className="h-3 w-3" /> CLASSIC 6–16 · 预女猎白
           </div>
           <h1 className="mt-5 font-display text-5xl leading-[1.15] tracking-wide text-ink sm:text-6xl">
             月升之后，<br /><span className="text-crimson">无人可以沉默。</span>
           </h1>
           <p className="mt-5 max-w-xl text-sm leading-7 text-mutedink">
-            一张牌桌，十二个座位。狼人在夜色里睁眼，神职在烛光下交换眼神。
+            一张牌桌，六到十六个座位。狼人在夜色里睁眼，神职在烛光下交换眼神。
             这是专属于《狼人杀》的玩家桌——从入席到终局，只讲一个故事。
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
@@ -53,10 +59,10 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
           </div>
           <div className="mt-5 flex items-center gap-2 text-[11px] text-mutedink">
             <span>入座人数</span>
-            {[6, 9, 12].map((n) => (
+            {[6, 9, 12, 16].map((n) => (
               <button key={n} type="button" onClick={() => setSeats(n)} className={cn('rounded-full border px-2.5 py-1 font-code', seats === n ? 'border-gold-deep bg-gold/15 text-gold-deep' : 'border-gold/35 bg-ivory/50')}>{n}</button>
             ))}
-            <span className="ml-1 text-mutedink/70">默认 12 人标准板</span>
+            <span className="ml-1 text-mutedink/70">默认 12 人标准板 · 支持 16 人局</span>
           </div>
         </section>
 

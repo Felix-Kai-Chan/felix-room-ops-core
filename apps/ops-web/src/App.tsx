@@ -48,7 +48,7 @@ export default function App() {
 
   const createDemoRoom = async () => {
     try {
-      const room = await ops.createOpsRoom('werewolf', 12)
+      const room = await ops.createOpsRoom('werewolf', 16)
       openRoom(room.room_id)
     } catch (err) {
       toast.error(tr('Create demo room failed', '创建演示房失败'), {

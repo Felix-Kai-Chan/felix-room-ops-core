@@ -193,7 +193,7 @@ export function useOpsConsole() {
   }, [resolveAccess])
 
   const createOpsRoom = useCallback(async (ruleSet: string, seats = 12): Promise<RoomInfo> => {
-    const count = Math.max(6, Math.min(12, seats))
+    const count = Math.max(6, Math.min(16, seats))
     const guests = await Promise.all(Array.from({ length: count }, () => api.issueGuest()))
     const info = await api.createRoom(
       guests[0].token,

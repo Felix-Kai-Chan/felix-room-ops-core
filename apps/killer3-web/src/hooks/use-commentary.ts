@@ -13,13 +13,14 @@ export interface CommentaryEntry {
 }
 
 function toEntry(run: AgentRun): CommentaryEntry | null {
-  const text = run.draft?.summary?.trim()
-  if (!text) return null
+  const raw = run.draft?.summary?.trim()
+  if (!raw) return null
+  const text = raw.replace(/^说书人旁白：/, '笔录现场：')
   return {
     id: run.id,
     seq: run.room_version?.latest_seq ?? 0,
     text,
-    reason: run.draft?.reason && !run.draft.reason.includes('event_counts=') ? run.draft.reason : undefined,
+    reason: run.draft?.reason && !run.draft.reason.includes('event_counts=') ? run.draft.reason.replace(/^只读旁白/, '只读笔录') : undefined,
     at: run.created_at,
     confidence: run.draft?.confidence,
   }
@@ -46,14 +47,14 @@ export function useCommentary(token: string | null, roomId: string | null, curso
         seenRef.current.add(run.id)
         merged.push(entry)
       }
-      return merged.sort((a, b) => (a.seq === b.seq ? a.at.localeCompare(b.at) : a.seq - b.seq)).slice(-40)
+      return merged.sort((a, b) => (a.seq === b.seq ? a.at.localeCompare(b.at) : a.seq - b.seq))
     })
   }, [])
 
   const loadHistory = useCallback(async () => {
     if (!token || !roomId) return
     try {
-      const runs = await api.listAgentRuns(token, roomId, 20)
+      const runs = await api.listAgentRuns(token, roomId, 500)
       append(runs.filter((r) => r.scenario === 'commentary'))
     } catch {
       // Commentary is optional decoration; room play must keep working.

@@ -515,7 +515,7 @@ export function useRoomSession() {
         }
         demoStartedRef.current = true
         clearPersisted()
-        const seats = Math.max(2, Math.min(12, Number(params.get(APP_CONFIG.seatsFlag)) || APP_CONFIG.defaultSeats))
+        const seats = Math.max(2, Math.min(16, Number(params.get(APP_CONFIG.seatsFlag)) || 16))
         void createRoom({ ruleSet: APP_CONFIG.ruleset, seats: Math.max(6, seats) })
           .catch(() => undefined)
           .finally(() => {

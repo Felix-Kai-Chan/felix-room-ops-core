@@ -178,7 +178,13 @@ func (*RulePlanner) commentaryDraft(in PlanInput) Draft {
 			outcome += " · 胜方 " + string(in.Status.Winner)
 		}
 	}
-	summary := fmt.Sprintf("说书人旁白：%s。%s", outcome, flavor)
+	prefix := "说书人旁白："
+	reason := "只读旁白 · 仅基于公开事件，不展示隐藏身份"
+	if in.Status.RuleSet == "killer3" {
+		prefix = "笔录现场："
+		reason = "只读笔录 · 仅基于公开事件，不展示隐藏身份"
+	}
+	summary := fmt.Sprintf("%s%s。%s", prefix, outcome, flavor)
 	if votes > 0 && phase != "vote" && phase != "vote_pk" {
 		summary += fmt.Sprintf(" 目前已经记下 %d 张公投票。", votes)
 	}
@@ -186,7 +192,7 @@ func (*RulePlanner) commentaryDraft(in PlanInput) Draft {
 		ID:         "draft-" + in.Status.RoomID + "-cast",
 		Kind:       "report",
 		Summary:    summary,
-		Reason:     "只读旁白 · 仅基于公开事件，不展示隐藏身份",
+		Reason:     reason,
 		Confidence: 0.72,
 	}
 }

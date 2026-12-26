@@ -5,7 +5,7 @@ import { phaseMeta } from '@/lib/killer3'
 import { cn } from '@/lib/utils'
 
 export function EventFeed({ view, events }: { view: View; events: RoomEvent[] }) {
-  const recent = events.slice(-60).reverse()
+  const recent = [...events].reverse()
   return (
     <section className="paper-card flex h-[340px] min-h-0 flex-col rounded-xl lg:h-full">
       <header className="flex items-center justify-between border-b border-gold/35 px-4 py-3">

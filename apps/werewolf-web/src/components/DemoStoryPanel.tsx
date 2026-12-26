@@ -17,16 +17,16 @@ export function DemoStoryPanel({ story }: { story: DemoStory }) {
         <div className="flex items-center gap-2">
           <Drama className="h-4 w-4 text-gold-deep" />
           <h2 className="font-display text-sm tracking-wide">剧本演示 · {story.title}</h2>
-          <span className="rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 font-code text-[8px] tracking-[.12em] text-gold-deep">RANDOM SCRIPT</span>
+          <span className="rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 font-code text-[8px] tracking-[.12em] text-gold-deep">全部发言与解说 · {story.lines.length} 条</span>
         </div>
         <div className="flex items-center gap-2 font-code text-[9px] text-mutedink">
           <span className="rounded border border-gold/35 bg-ivory/55 px-2 py-0.5">{story.act}</span>
           <span className={cn('flex items-center gap-1 rounded px-2 py-0.5', story.done ? 'bg-gold/15 text-gold-deep' : 'bg-inkblue/10 text-inkblue')}>
-            {story.done ? <Flag className="h-3 w-3" /> : <Vote className="h-3 w-3" />} {story.done ? story.outcome : '演出中'}
+            {story.done ? <Flag className="h-3 w-3" /> : <Vote className="h-3 w-3" />} {story.done ? `演示结束 · 游戏结束 · ${story.outcome}` : '演出中'}
           </span>
         </div>
       </header>
-      <div className="max-h-44 space-y-1.5 overflow-y-auto px-4 py-2.5">
+      <div className="max-h-72 space-y-1.5 overflow-y-auto px-4 py-2.5">
         {story.lines.map((line, i) => (
           <div key={`${i}-${line.who}`} className={cn('flex gap-2 rounded border px-2 py-1.5 text-[10px] leading-4', TONE[line.tone ?? 'narrator'])}>
             <span className="shrink-0 font-code font-semibold">{line.who}</span>

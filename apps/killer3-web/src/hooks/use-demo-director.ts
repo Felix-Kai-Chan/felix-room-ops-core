@@ -25,15 +25,15 @@ interface Params {
 const SCENARIOS = [
   {
     id: 'killer-win',
-    title: '《暗档追凶》',
+    title: '《十六卷 · 暗档追凶》',
     outcome: '杀手阵营胜利',
-    opening: '第三档案室的灯管闪了三下，杀手在结案章落下之前就改好了口供，警察却还在追一份被调包的名单。',
+    opening: '第三档案室摊开十六份档案：四名杀手、四名警察、一名医生、一名狙击手和六名平民。灯管闪了三下，杀手在结案章落下之前就改好了口供，警察却还在追一份被调包的名单。',
   },
   {
     id: 'village-win',
-    title: '《警徽翻案》',
+    title: '《十六卷 · 警徽翻案》',
     outcome: '好人阵营胜利',
-    opening: '警察把三段互相矛盾的证词钉在墙上，医生保下最后一名证人，狙击手则把枪口对准了档案室的门。',
+    opening: '十六份档案里，四名警察把互相矛盾的证词钉在墙上，医生保下最后一名证人，狙击手则把两颗子弹都留给了杀手。好人决定在警徽熄灭之前，把四名杀手全部拖出档案室。',
   },
 ] as const
 
@@ -44,28 +44,39 @@ const ROLE_LABEL: Record<string, string> = {
 const CAST_SPEECH: Record<string, string[]> = {
   killer: [
     '档案可以伪造，尸体不会撒谎，可惜今晚没人能活着做证。',
-    '我先投自己人，明天你们就会相信我是清白的。',
-    '你们查得越深，越会发现那份签名属于你们自己。',
+    '十六个人里，我最不怕你们查档案，查得越深，越会发现签名属于你们自己。',
+    '我先跟票投自己人，明天你们就会相信我是清白的。',
+    '警察的查验记录可以改，狙击手的子弹可以躲，我的口供永远比你们快一步。',
+    '你们今天把票投给谁，明天那份档案就会少一页。',
   ],
   police: [
+    '我是警察，我的查验记录不会说谎，但你们每个人的口供都在讲不同的故事。',
+    '十六人局里四名警察必须把查验线拼起来，今晚我会把最可疑的那份档案翻到底。',
     '我查过一份档案，你的不在场证明有一个洞。',
-    '我今晚查谁，谁就最好祈祷自己不是杀手。',
-    '警徽不会说谎，但你们每个人的口供都在说不同的故事。',
+    '警徽不是摆设，谁在白天带错票，晚上就最好祈祷自己不是杀手。',
+    '我不需要你们立刻信我，我只需要你们今天跟住我查出来的那条线。',
   ],
   doctor: [
     '我救人不看立场，只看谁还值得活到明天。',
-    '你们吵归吵，别把最后一瓶药打碎。',
-    '我能救人，也能看着一个谎言慢慢失血。',
+    '十六个人里，我的针只有一双手，别逼我在你们中间选一个放弃。',
+    '你们吵归吵，别把最后一瓶药打碎；我能救人，也能看着一个谎言慢慢失血。',
+    '我今晚会盯着刀口下针，谁被救下来，谁就得在白天替好人把票投对。',
+    '我救过的人未必干净，但我没救过的人一定有人想让他闭嘴。',
   ],
   sniper: [
-    '我只有一颗子弹，但足够改写整份结案报告。',
+    '我只有两颗子弹，但足够改写整份十六人结案报告。',
     '我的枪口不追声音，只追最后一个改口的人。',
     '谁让我上膛，谁就先想好自己的遗言。',
+    '白天你们用票找人，晚上我用准星确认；别让我的子弹落在好人身上。',
+    '我可以先不开枪，但今天必须把最像杀手的人推上票台。',
   ],
   civilian: [
-    '我只是平民，但我记得每个人说过的话。',
+    '我只是平民，但我记得每个人说过的话；十六个人的票，每一张都有重量。',
     '我没有夜间技能，我只有一票和一条不想白死的命。',
     '你们说的都对，可你们的票为什么总投给最像好人的那个？',
+    '六名平民不是背景板，谁在票台上改口，谁就在我的名单里。',
+    '我承认我怕死，可我更怕被杀手伪造成下一个替罪羊。',
+    '档案室里的灯会灭，但票不会凭空消失，我会把票投给最可疑的人。',
   ],
 }
 
@@ -101,6 +112,23 @@ function pick<T>(list: T[]): T | undefined {
   return list.length ? list[Math.floor(Math.random() * list.length)] : undefined
 }
 
+function pickScenario<T extends { id: string }>(list: readonly T[], storageKey: string): T {
+  let last: string | null = null
+  try {
+    last = window.localStorage.getItem(storageKey)
+  } catch {
+    last = null
+  }
+  const pool = last && list.length > 1 ? list.filter((item) => item.id !== last) : list
+  const chosen = pick([...pool]) ?? list[0]
+  try {
+    window.localStorage.setItem(storageKey, chosen.id)
+  } catch {
+    // Storage can be unavailable in private browsing; random choice still works.
+  }
+  return chosen
+}
+
 function seatLabel(view: View, id: string): string {
   const p = view.players.find((x) => x.id === id)
   return p ? `#${String(p.seat + 1).padStart(2, '0')}` : id.slice(0, 8)
@@ -124,13 +152,42 @@ function lastWords(role: string, seat: number): string {
   return lines[seat % lines.length]
 }
 
-function voteSpeech(role: string, targetSeat: string, round: number): string {
+function voteSpeech(role: string, targetSeat: string, round: number, scenarioId: string): string {
+  const goodPush = scenarioId === 'village-win'
   switch (role) {
-    case 'police': return `我的档案指向 ${targetSeat}，今天不出他，警徽就白亮了。`
-    case 'doctor': return `我救过 ${targetSeat}，但救人不等于担保，我也在怀疑他。`
-    case 'sniper': return `我可以先不开枪，但今天必须把 ${targetSeat} 推上票台。`
-    case 'killer': return `我跟票 ${targetSeat}，别问我为什么，问就是直觉。`
-    default: return round > 1 ? `我承认我在发抖，可我再怕也要投 ${targetSeat}。` : `我记不清细节了，但我记得 ${targetSeat} 那晚改过口供。`
+    case 'police':
+      return goodPush
+        ? `我的查验档案指向 ${targetSeat}，今天不出他，四名警察的查验线就断了。`
+        : `我的档案只能证明一部分事，但 ${targetSeat} 的票太散，先把票集中起来。`
+    case 'doctor':
+      return `我救过 ${targetSeat}，但救人不等于担保；我今天把票投给他，晚上再决定救不救。`
+    case 'sniper':
+      return `我可以先留着子弹，但今天必须把 ${targetSeat} 推上票台，别让他在夜里继续改口供。`
+    case 'killer':
+      return goodPush
+        ? `我跟票 ${targetSeat}，别问我为什么，问就是他的档案最干净得可疑。`
+        : `我跟票 ${targetSeat}，先把好人的票打散，晚上再处理下一份档案。`
+    default:
+      return round > 1
+        ? `我承认我在发抖，可我再怕也要投 ${targetSeat}；上一轮已经有人改口，这一票不能再散。`
+        : `我记不清细节了，但我记得 ${targetSeat} 那晚改过口供，这一票先给他。`
+  }
+}
+
+function defenseSpeech(role: string, targetSeat: string, scenarioId: string): string {
+  switch (role) {
+    case 'killer':
+      return scenarioId === 'village-win'
+        ? `你们抓 ${targetSeat}，只会让真正改口供的人躲在警徽后面笑。`
+        : '你们抓我，只会让真正改口供的人躲在警徽后面笑。'
+    case 'police':
+      return '我的查验记录还没念完，你们今天投我，明天就没人替你们拆下一份假档案。'
+    case 'doctor':
+      return '我救过谁你们心里清楚，今天把我推出去，晚上谁替你们挡刀？'
+    case 'sniper':
+      return '我的子弹还剩几颗不重要，重要的是你们今天投错人，明天枪口该对谁。'
+    default:
+      return '我承认我改过口供，但我没有杀人；你们今天投我，明天就没人敢作证。'
   }
 }
 
@@ -144,14 +201,14 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
     startedRef.current = room
     let cancelled = false
 
-    const scenario = pick([...SCENARIOS])!
+    const scenario = pickScenario(SCENARIOS, 'felix.demo.last-scenario.killer3')
     const tokenById = new Map(identities.map((i) => [i.playerId, i.token]))
     const advanceToken = identities[0]?.token
     if (!advanceToken) return
 
     function addLines(next: DemoStoryLine[], act?: string) {
       if (cancelled) return
-      setStory((prev) => prev ? { ...prev, act: act ?? prev.act, lines: [...prev.lines, ...next].slice(-100) } : prev)
+      setStory((prev) => prev ? { ...prev, act: act ?? prev.act, lines: [...prev.lines, ...next] } : prev)
     }
 
     async function getView(token: string): Promise<View> {
@@ -189,10 +246,6 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
       })
       const killers = [...roles.entries()].filter(([, r]) => r === 'killer').map(([id]) => id)
       const good = [...roles.entries()].filter(([, r]) => r !== 'killer').map(([id]) => id)
-      const polices = [...roles.entries()].filter(([, r]) => r === 'police').map(([id]) => id)
-      const doctor = [...roles.entries()].find(([, r]) => r === 'doctor')?.[0]
-      const sniper = [...roles.entries()].find(([, r]) => r === 'sniper')?.[0]
-      const civilianRole = 'civilian'
       const deadSeen = new Set<string>()
 
       const cast = view.players.slice().sort((a, b) => a.seat - b.seat).map((p) => ({
@@ -200,9 +253,9 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
         text: castSpeech(roleOf(roles, p.id), p.seat),
         tone: roleOf(roles, p.id) === 'killer' ? 'wolf' as const : 'good' as const,
       }))
-      addLines(cast, '第一幕 · 各自作证')
+      addLines(cast, '第一幕 · 十六份口供')
 
-      for (let step = 0; step < 140 && !cancelled; step++) {
+      for (let step = 0; step < 160 && !cancelled; step++) {
         view = await getView(advanceToken)
         const newlyDead = view.players.filter((p) => !p.alive && !deadSeen.has(p.id))
         if (newlyDead.length) {
@@ -214,45 +267,76 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
           newlyDead.forEach((p) => deadSeen.add(p.id))
         }
 
-        if (view.finished || view.winner) {
+        if (view.finished) {
           if (!cancelled) {
-            setStory((prev) => prev ? { ...prev, act: '终局 · 结案', done: true, lines: [...prev.lines, { who: '旁白', text: `剧本结束：${scenario.outcome}。赢家也丢了档案、证人和同伙，结案章盖下去时，没有一份口供是干净的。`, tone: 'win' as const }].slice(-100) } : prev)
+            setStory((prev) => prev ? { ...prev, act: '终局 · 结案', done: true, lines: [...prev.lines, { who: '旁白', text: `游戏结束 · 演示结束：${scenario.outcome}。十六份档案里，杀手、警察、医生和狙击手都交出了自己的技能，赢家也丢了证人与同伙。`, tone: 'win' as const }] } : prev)
           }
           return
         }
 
         if (view.phase === 'night') {
-          const aliveGood = view.players.filter((p) => p.alive && good.includes(p.id))
-          const alivePolices = view.players.filter((p) => p.alive && polices.includes(p.id))
           const aliveKillers = view.players.filter((p) => p.alive && killers.includes(p.id))
-          const aliveCivilians = aliveGood.filter((p) => roleOf(roles, p.id) === civilianRole)
-          const target = scenario.id === 'village-win' && view.round === 2
-            ? pick(alivePolices) ?? pick(aliveCivilians) ?? pick(aliveGood)
-            : pick(aliveCivilians) ?? pick(aliveGood)
+          const aliveGood = view.players.filter((p) => p.alive && good.includes(p.id))
+          const alivePolices = view.players.filter((p) => p.alive && roleOf(roles, p.id) === 'police')
+          const aliveCivilians = aliveGood.filter((p) => roleOf(roles, p.id) === 'civilian')
+          const doctorP = view.players.find((p) => p.alive && roleOf(roles, p.id) === 'doctor')
+          const sniperP = view.players.find((p) => p.alive && roleOf(roles, p.id) === 'sniper')
+
+          let target: View['players'][number] | undefined
+          let checkTarget: View['players'][number] | undefined
+          let healTarget: View['players'][number] | undefined
+          let shootTarget: View['players'][number] | undefined
+
+          if (scenario.id === 'killer-win') {
+            target = aliveCivilians[0] ?? pick(aliveGood.filter((p) => p.id !== sniperP?.id)) ?? pick(aliveGood)
+            checkTarget = aliveKillers[0] ?? pick(aliveGood)
+            if (view.round === 1) {
+              healTarget = target
+              shootTarget = aliveCivilians.find((p) => p.id !== target?.id) ?? pick(aliveGood.filter((p) => p.id !== target?.id && p.id !== sniperP?.id))
+            } else if (view.round === 2) {
+              shootTarget = aliveCivilians.find((p) => p.id !== target?.id) ?? pick(aliveGood.filter((p) => p.id !== target?.id && p.id !== sniperP?.id))
+            }
+          } else {
+            target = aliveCivilians[0] ?? pick(aliveGood)
+            healTarget = target
+            checkTarget = aliveKillers[0] ?? pick(aliveGood)
+            if (view.round <= 2) shootTarget = aliveKillers[0]
+          }
+
           if (target) {
             const targetSeat = seatLabel(view, target.id)
-            const checkTarget = view.players.find((p) => p.alive && !polices.includes(p.id))
-            const killerLines = aliveKillers.map((killer, i) => ({
-              who: `${seatLabel(view, killer.id)} ${label(roles, killer.id)}`,
-              text: i === 0 ? `今晚处理 ${targetSeat}，明天把嫌疑引到别人的档案上。` : `同意，处理 ${targetSeat}。`,
+            const lines: DemoStoryLine[] = aliveKillers.map((killer, i) => ({
+              who: `${seatLabel(view, killer.id)} 杀手`,
+              text: i === 0
+                ? `今晚处理 ${targetSeat}。十六份档案里，先把最会作证的人划掉，明天再把嫌疑引到别人身上。`
+                : `同意，处理 ${targetSeat}，白天我们继续跟票。`,
               tone: 'wolf' as const,
             }))
-            const policeLines = checkTarget ? alivePolices.map((police, i) => ({
-              who: `${seatLabel(view, police.id)} 警察`,
-              text: i === 0 ? `今晚查 ${seatLabel(view, checkTarget.id)} 的档案。` : `同意，查 ${seatLabel(view, checkTarget.id)}。`,
-              tone: 'good' as const,
-            })) : []
-            const healTargetId = scenario.id === 'village-win' && view.round === 2 ? (alivePolices[0]?.id ?? doctor) : doctor
-            const healLine = doctor && healTargetId ? [{ who: `${seatLabel(view, doctor)} 医生`, text: healTargetId === doctor ? '今晚先给自己扎一针，活人才能继续救人。' : `我把最后一针留给 ${seatLabel(view, healTargetId)}，谁都不许死在今晚。`, tone: 'good' as const }] : []
-            const shootTarget = scenario.id === 'village-win'
-              ? view.round === 1
-                ? aliveKillers[0]
-                : aliveKillers[0]
-              : view.round === 1
-                ? aliveCivilians.find((p) => p.id !== target.id)
-                : undefined
-            const shootLine = sniper && shootTarget ? [{ who: `${seatLabel(view, sniper)} 狙击手`, text: `子弹上膛，目标 ${seatLabel(view, shootTarget.id)}。这一枪要么救人，要么毁掉整份口供。`, tone: 'good' as const }] : []
-            addLines([...killerLines, ...policeLines, ...healLine, ...shootLine], `第 ${view.round} 夜 · 行动`)
+            if (checkTarget && alivePolices.length) {
+              lines.push(...alivePolices.map((police, i) => ({
+                who: `${seatLabel(view, police.id)} 警察`,
+                text: i === 0
+                  ? `今晚查 ${seatLabel(view, checkTarget.id)} 的档案。四名警察必须把查验线并到一起，不能再各查各的。`
+                  : `同意，查 ${seatLabel(view, checkTarget.id)}，我这边同步记录。`,
+                tone: 'good' as const,
+              })))
+            }
+            if (doctorP && healTarget) {
+              lines.push({
+                who: `${seatLabel(view, doctorP.id)} 医生`,
+                text: `今晚我把针留给 ${seatLabel(view, healTarget.id)}。如果刀口落在他身上，这一针就能把档案室的门撑到天亮。`,
+                tone: 'good' as const,
+              })
+            }
+            if (sniperP && shootTarget) {
+              lines.push({
+                who: `${seatLabel(view, sniperP.id)} 狙击手`,
+                text: `子弹上膛，目标 ${seatLabel(view, shootTarget.id)}。这一枪要么救人，要么毁掉整份口供；我只有两颗子弹，不会浪费。`,
+                tone: 'good' as const,
+              })
+            }
+            addLines(lines, `第 ${view.round} 夜 · 十六人档案行动`)
+
             for (const killer of aliveKillers) {
               const token = tokenById.get(killer.id)
               if (token) await act(token, 'night_kill', target.id)
@@ -263,12 +347,12 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
                 if (token) await act(token, 'police_check', checkTarget.id)
               }
             }
-            if (doctor && healTargetId) {
-              const doctorToken = tokenById.get(doctor)
-              if (doctorToken) await act(doctorToken, 'doctor_heal', healTargetId)
+            if (doctorP && healTarget) {
+              const doctorToken = tokenById.get(doctorP.id)
+              if (doctorToken) await act(doctorToken, 'doctor_heal', healTarget.id)
             }
-            if (sniper && shootTarget) {
-              const sniperToken = tokenById.get(sniper)
+            if (sniperP && shootTarget) {
+              const sniperToken = tokenById.get(sniperP.id)
               if (sniperToken) await act(sniperToken, 'sniper_shoot', shootTarget.id)
             }
           }
@@ -276,26 +360,26 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
         } else if (view.phase === 'vote' || view.phase === 'vote_pk') {
           const aliveKillers = view.players.filter((p) => p.alive && killers.includes(p.id))
           const aliveGood = view.players.filter((p) => p.alive && good.includes(p.id))
-          const roleAlive = (role: string) => view.players.find((p) => p.alive && roleOf(roles, p.id) === role)
-          const target = scenario.id === 'village-win'
-            ? view.round === 1
-              ? roleAlive('killer')
-              : pick(aliveKillers)
-            : view.round === 1
-              ? roleAlive('killer')
-              : pick(aliveGood.filter((p) => roleOf(roles, p.id) === civilianRole)) ?? pick(aliveGood)
+          let target: View['players'][number] | undefined
+          if (scenario.id === 'village-win') {
+            target = aliveKillers[0]
+          } else {
+            const aliveCivilians = aliveGood.filter((p) => roleOf(roles, p.id) === 'civilian')
+            target = aliveCivilians[0] ?? aliveGood[0]
+          }
           if (target) {
             const targetSeat = seatLabel(view, target.id)
-            const speakers = view.players.filter((p) => p.alive && p.id !== target.id).slice(0, 4)
+            const targetRole = roleOf(roles, target.id)
+            const speakers = view.players.filter((p) => p.alive && p.id !== target.id)
             addLines([
-              { who: '旁白', text: `第 ${view.round} 天公投，票线集中向 ${targetSeat}。有人在保，有人在弃，还有人只想把卷宗搅浑。`, tone: 'vote' },
+              { who: '旁白', text: `第 ${view.round} 天，十六份档案进入公投，票线集中向 ${targetSeat}。有人在保，有人在弃，还有人只想把卷宗搅浑。`, tone: 'vote' },
               ...speakers.map((p) => ({
                 who: `${seatLabel(view, p.id)} ${label(roles, p.id)}`,
-                text: voteSpeech(roleOf(roles, p.id), targetSeat, view.round),
+                text: voteSpeech(roleOf(roles, p.id), targetSeat, view.round, scenario.id),
                 tone: roleOf(roles, p.id) === 'killer' ? 'wolf' as const : 'good' as const,
               })),
-              { who: `${targetSeat} ${label(roles, target.id)} · 申辩`, text: roleOf(roles, target.id) === 'killer' ? '你们抓我，只会让真正改口供的人躲在警徽后面笑。' : '我承认我改过口供，但我没有杀人，你们今天投我，明天就没人敢作证。', tone: 'good' as const },
-            ], `第 ${view.round} 天 · 公投`)
+              { who: `${targetSeat} ${label(roles, target.id)} · 申辩`, text: defenseSpeech(targetRole, targetSeat, scenario.id), tone: targetRole === 'killer' ? 'wolf' as const : 'good' as const },
+            ], `第 ${view.round} 天 · 十六人公投`)
             for (const p of view.players.filter((x) => x.alive && x.id !== target.id)) {
               const token = tokenById.get(p.id)
               if (token) await act(token, 'vote', target.id)

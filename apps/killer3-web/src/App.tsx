@@ -3,6 +3,7 @@ import {
   BriefcaseBusiness,
   Coins,
   Feather,
+  Home,
   LogOut,
   Moon,
   RefreshCw,
@@ -15,6 +16,7 @@ import { ActionBar } from '@/components/ActionBar'
 import { CommentaryScroll } from '@/components/CommentaryScroll'
 import { EventFeed } from '@/components/EventFeed'
 import { DemoStoryPanel } from '@/components/DemoStoryPanel'
+import { EndgameReveal } from '@/components/EndgameReveal'
 import { Landing } from '@/components/Landing'
 import { MatchmakingDialog } from '@/components/MatchmakingDialog'
 import { PhaseBanner } from '@/components/PhaseBanner'
@@ -109,7 +111,7 @@ export default function App() {
   if (!session.meta) {
     return (
       <>
-        <Landing busy={session.creating} onCreate={(seats) => { setDemoRequested(false); void session.createRoom({ ruleSet: APP_CONFIG.ruleset, seats }) }} onDemo={() => { setDemoRequested(true); void session.createRoom({ ruleSet: APP_CONFIG.ruleset, seats: APP_CONFIG.defaultSeats }) }} onMatch={() => setMatchOpen(true)} onSpectate={setSpectateRoom} />
+        <Landing busy={session.creating} onCreate={(seats) => { setDemoRequested(false); void session.createRoom({ ruleSet: APP_CONFIG.ruleset, seats }) }} onDemo={() => { setDemoRequested(true); void session.createRoom({ ruleSet: APP_CONFIG.ruleset, seats: 16 }) }} onMatch={() => setMatchOpen(true)} onSpectate={setSpectateRoom} />
         <MatchmakingDialog open={matchOpen} onClose={() => setMatchOpen(false)} onMatched={(g, roomId) => void onMatched(g, roomId)} />
       </>
     )
@@ -149,6 +151,9 @@ export default function App() {
           <span className="rounded-full border border-gold/40 bg-ivory/55 px-3 py-1.5 font-code text-[10px] text-mutedink">
             seq {session.cursorSeq}/{session.serverSeq}{session.missingSeq ? ` · 缺 ${session.missingSeq}` : ''}
           </span>
+          <a href={APP_CONFIG.portalUrl} className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-ivory/60 px-3 py-1.5 text-[10px] text-inkblue hover:bg-ivory">
+            <Home className="h-3 w-3" /> 返回首页
+          </a>
           <button type="button" onClick={() => setAdOpen(true)} className="inline-flex items-center gap-1.5 rounded-full border border-gold/45 bg-ivory/65 px-3 py-1.5 text-[10px] text-gold-deep hover:bg-ivory">
             <Coins className="h-3 w-3" /> {wallet ? `${wallet.points} 积分` : '看广告领积分'}
           </button>
@@ -173,6 +178,7 @@ export default function App() {
       <PhaseBanner view={view} />
 
       {demoStory && <DemoStoryPanel story={demoStory} />}
+      <EndgameReveal view={view} events={session.events} demoEnded={Boolean(demoStory?.done)} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <main className="min-w-0 space-y-4">
@@ -195,7 +201,7 @@ export default function App() {
         </main>
 
         <aside className="grid min-h-[560px] gap-4 lg:h-[calc(100vh-170px)] lg:grid-rows-2">
-          <CommentaryScroll entries={commentary.entries} loading={commentary.loading} error={commentary.error} onRefresh={() => void commentary.refresh()} />
+          <CommentaryScroll entries={commentary.entries} storyLines={demoStory?.lines ?? []} loading={commentary.loading} error={commentary.error} onRefresh={() => void commentary.refresh()} />
           <EventFeed view={view} events={session.events} />
         </aside>
       </div>

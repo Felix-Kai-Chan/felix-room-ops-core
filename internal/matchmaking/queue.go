@@ -11,7 +11,7 @@ import (
 
 var (
 	ErrInvalidRuleSet = errors.New("matchmaking: invalid rule set")
-	ErrInvalidSeats   = errors.New("matchmaking: seats must be between 2 and 12")
+	ErrInvalidSeats   = errors.New("matchmaking: seats must be between 2 and 16")
 )
 
 // Ticket is a durable-shaped matchmaking request. The in-memory queue is the
@@ -57,7 +57,7 @@ func New(now func() time.Time) *Queue {
 }
 
 func (q *Queue) Join(playerID, ruleSet string, seats int) (Ticket, *Ready, error) {
-	if playerID == "" || ruleSet == "" || seats < 2 || seats > 12 {
+	if playerID == "" || ruleSet == "" || seats < 2 || seats > 16 {
 		return Ticket{}, nil, ErrInvalidSeats
 	}
 	q.mu.Lock()

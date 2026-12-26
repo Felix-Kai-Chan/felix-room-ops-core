@@ -46,14 +46,14 @@ export function useCommentary(token: string | null, roomId: string | null, curso
         seenRef.current.add(run.id)
         merged.push(entry)
       }
-      return merged.sort((a, b) => (a.seq === b.seq ? a.at.localeCompare(b.at) : a.seq - b.seq)).slice(-40)
+      return merged.sort((a, b) => (a.seq === b.seq ? a.at.localeCompare(b.at) : a.seq - b.seq))
     })
   }, [])
 
   const loadHistory = useCallback(async () => {
     if (!token || !roomId) return
     try {
-      const runs = await api.listAgentRuns(token, roomId, 20)
+      const runs = await api.listAgentRuns(token, roomId, 500)
       append(runs.filter((r) => r.scenario === 'commentary'))
     } catch {
       // Commentary is optional decoration; room play must keep working.

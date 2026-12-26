@@ -126,7 +126,7 @@ export function MatchmakingDialog({ open, onClose, onMatched }: MatchmakingDialo
           <div className="flex items-center justify-between">
             <span className="text-xs text-mutedink">入座人数</span>
             <div className="flex gap-2">
-              {[6, 9, 12].map((n) => (
+              {[6, 9, 12, 16].map((n) => (
                 <button
                   key={n}
                   type="button"
