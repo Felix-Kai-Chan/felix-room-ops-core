@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 840" width="1200" height="840" role="img" aria-label="Felix Room Ops Core system architecture">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="1" stop-color="#111827"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#7dd3fc"/>
+    </marker>
+    <style>
+      .title { font: 700 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .subtitle { font: 400 13px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #94a3b8; }
+      .layer { font: 700 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #64748b; letter-spacing: 1.5px; }
+      .card-title { font: 700 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #f1f5f9; }
+      .card-sub { font: 400 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #94a3b8; }
+      .small { font: 400 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #cbd5e1; }
+      .mono { font: 400 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #93c5fd; }
+      .box { rx: 14; stroke-width: 1.2; }
+      .arrow { stroke: #7dd3fc; stroke-width: 1.6; fill: none; marker-end: url(#arrow); opacity: 0.9; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="840" fill="url(#bg)"/>
+  <text x="40" y="48" class="title">Felix Room Ops Core  System Architecture</text>
+  <text x="40" y="72" class="subtitle">HTTP + WebSocket · single-writer room actors · pluggable rulesets · AI agent sidecar · multi-replica ownership</text>
+
+  <!-- Clients -->
+  <text x="40" y="108" class="layer">CLIENTS / FRONTENDS</text>
+  <g>
+    <rect x="40" y="122" width="262" height="82" class="box" fill="#1e293b" stroke="#38bdf8"/>
+    <text x="58" y="150" class="card-title">Game Portal · :5180</text>
+    <text x="58" y="171" class="card-sub">I8… · choose table</text>
+    <text x="58" y="189" class="mono">enter / one-click demo / invite</text>
+
+    <rect x="318" y="122" width="262" height="82" class="box" fill="#1e293b" stroke="#f59e0b"/>
+    <text x="336" y="150" class="card-title">Werewolf Web · :5175</text>
+    <text x="336" y="171" class="card-sub">Š®¸LL · „s}</text>
+    <text x="336" y="189" class="mono">?demo=1 · seats 616 · WS after</text>
+
+    <rect x="596" y="122" width="262" height="82" class="box" fill="#1e293b" stroke="#ef4444"/>
+    <text x="614" y="150" class="card-title">Killer 3.0 Web · :5176</text>
+    <text x="614" y="171" class="card-sub">,	cH¤ · ÏxcH</text>
+    <text x="614" y="189" class="mono">?demo=1 · seats 616 · WS after</text>
+
+    <rect x="874" y="122" width="286" height="82" class="box" fill="#1e293b" stroke="#a78bfa"/>
+    <text x="892" y="150" class="card-title">Ops Web · :5177</text>
+    <text x="892" y="171" class="card-sub">Control Plane · -‡ / EN</text>
+    <text x="892" y="189" class="mono">overview · rooms · agents · approvals</text>
+  </g>
+
+  <!-- arrows down -->
+  <path d="M 171 204 L 171 250" class="arrow"/>
+  <path d="M 449 204 L 449 250" class="arrow"/>
+  <path d="M 727 204 L 727 250" class="arrow"/>
+  <path d="M 1017 204 L 1017 250" class="arrow"/>
+
+  <!-- Gateway -->
+  <rect x="40" y="258" width="1120" height="108" class="box" fill="#0f2537" stroke="#38bdf8"/>
+  <text x="60" y="286" class="card-title">Gateway / API Layer</text>
+  <text x="60" y="309" class="mono">REST /api/v1/*   ·   WS /api/v1/rooms/{id}/ws?after=N   ·   /healthz   ·   /metrics</text>
+  <g class="small">
+    <text x="60" y="334">Guest HMAC auth + token rotation</text>
+    <text x="330" y="334">Idempotency-Key / client_msg_id dedup</text>
+    <text x="650" y="334">Per-player rate limit</text>
+    <text x="900" y="334">Owner forwarding (X-Felix-Owner)</text>
+    <text x="60" y="352">Unified errors: wrong_phase, forbidden, stale, rate_limited, lease_lost, route_unavailable</text>
+  </g>
+
+  <path d="M 350 366 L 350 412" class="arrow"/>
+  <path d="M 850 366 L 850 412" class="arrow"/>
+
+  <!-- Lobby + Room Actors -->
+  <rect x="40" y="420" width="640" height="162" class="box" fill="#111c2e" stroke="#22d3ee"/>
+  <text x="60" y="448" class="card-title">Lobby / Router + Room Actors</text>
+  <text x="60" y="469" class="card-sub">Idempotent room creation · membership · lease acquisition · recovery · graceful shutdown</text>
+
+  <rect x="60" y="486" width="180" height="76" class="box" fill="#16263d" stroke="#334155"/>
+  <text x="74" y="509" class="card-title" style="font-size:12.5px">Single-writer Actor</text>
+  <text x="74" y="528" class="card-sub">bounded inbox · timers</text>
+  <text x="74" y="545" class="card-sub">panic isolation</text>
+
+  <rect x="256" y="486" width="180" height="76" class="box" fill="#16263d" stroke="#334155"/>
+  <text x="270" y="509" class="card-title" style="font-size:12.5px">FSM + RuleSet</text>
+  <text x="270" y="528" class="card-sub">Apply / Advance</text>
+  <text x="270" y="545" class="card-sub">CheckWinner / Project</text>
+
+  <rect x="452" y="486" width="208" height="76" class="box" fill="#16263d" stroke="#334155"/>
+  <text x="466" y="509" class="card-title" style="font-size:12.5px">Event Log + Replay</text>
+  <text x="466" y="528" class="card-sub">seq · after cursor</text>
+  <text x="466" y="545" class="card-sub">checkpoint + idempotency</text>
+
+  <!-- RuleSets -->
+  <rect x="704" y="420" width="456" height="162" class="box" fill="#111c2e" stroke="#f59e0b"/>
+  <text x="724" y="448" class="card-title">Rulesets (pure, deterministic, replayable)</text>
+
+  <rect x="724" y="466" width="200" height="96" class="box" fill="#1f2937" stroke="#f59e0b"/>
+  <text x="738" y="489" class="card-title" style="font-size:12.5px">üº@ Werewolf</text>
+  <text x="738" y="510" class="card-sub">Wolf / Seer / Witch / Hunter</text>
+  <text x="738" y="528" class="card-sub">Idiot / Villager</text>
+  <text x="738" y="547" class="mono">Preset12 · Preset16</text>
+
+  <rect x="940" y="466" width="200" height="96" class="box" fill="#1f2937" stroke="#ef4444"/>
+  <text x="954" y="489" class="card-title" style="font-size:12.5px">@K 3.0 Killer3</text>
+  <text x="954" y="510" class="card-sub">Killer / Police / Doctor</text>
+  <text x="954" y="528" class="card-sub">Sniper / Civilian</text>
+  <text x="954" y="547" class="mono">Preset9 · Preset12 · Preset16</text>
+
+  <!-- Agent sidecar -->
+  <rect x="40" y="610" width="1120" height="96" class="box" fill="#17152e" stroke="#a78bfa"/>
+  <text x="60" y="638" class="card-title">AI Agent Sidecar</text>
+  <text x="60" y="660" class="card-sub">delegate (X¡©¶) · ops_agent (dry-run IH) · review_coach (êûØ) · commentary (AI ãô)</text>
+  <text x="60" y="680" class="mono">tool whitelist + JSON schema · sample views only · approval + stale check · audit ledger · LLM retry ’ rule planner fallback</text>
+  <rect x="930" y="630" width="210" height="54" class="box" fill="#231d45" stroke="#a78bfa"/>
+  <text x="946" y="652" class="card-title" style="font-size:12.5px">Guardrails</text>
+  <text x="946" y="671" class="card-sub">writes never execute before approval</text>
+
+  <path d="M 350 582 L 350 606" class="arrow"/>
+
+  <!-- Storage -->
+  <rect x="40" y="734" width="1120" height="78" class="box" fill="#0f1f1a" stroke="#34d399"/>
+  <text x="60" y="761" class="card-title">Storage &amp; Observability</text>
+  <text x="60" y="782" class="small">Memory Store (local demo, resets on restart)  ·  PostgreSQL (rooms, room_events, room_checkpoints, room_owners lease/fencing, action_keys, rate_limit_buckets, agent_runs/audit/policy, users)</text>
+  <text x="60" y="800" class="mono">/metrics · structured logs · optional OTLP tracing · Prometheus rules + Grafana + Loki profiles · pprof admin port · backup / restore</text>
+
+  <path d="M 350 690 L 350 714" class="arrow"/>
+  <text x="366" y="707" class="small">persist / recover</text>
+</svg>
