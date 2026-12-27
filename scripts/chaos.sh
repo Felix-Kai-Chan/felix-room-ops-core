@@ -28,8 +28,16 @@ case "$MODE" in
     echo "chaos: LLM timeout/degradation eval"
     go test ./internal/agent -run 'TestAgentOfflineEval/(delegate-llm-timeout|ops-llm-timeout|coach-llm-timeout)' -v -count=1
     ;;
+  drill)
+    : "${TEST_DATABASE_URL:?drill needs TEST_DATABASE_URL pointing at a disposable PG database}"
+    echo "== lease takeover / fencing / durable idempotency / owner forwarding / WS takeover =="
+    go test ./internal/lobby ./internal/gateway -race -count=1 -run 'M3'
+    echo "== slow-client / bounded inbox backpressure =="
+    go test ./internal/room -race -count=1 -run 'Inbox|Backpressure'
+    echo "M3 drill passed"
+    ;;
   *)
-    echo "usage: $0 [suite|owner-kill|llm-timeout]" >&2
+    echo "usage: $0 [suite|owner-kill|llm-timeout|drill]" >&2
     exit 2
     ;;
 esac

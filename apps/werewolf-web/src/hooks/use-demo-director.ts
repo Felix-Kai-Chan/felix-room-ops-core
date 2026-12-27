@@ -25,15 +25,15 @@ interface Params {
 const SCENARIOS = [
   {
     id: 'wolf-win',
-    title: '《十六席 · 狼影压城》',
-    outcome: '狼人阵营胜利',
-    opening: '月蚀庄园摆开十六把椅子：五匹狼、四位神职、七位村民。狼群在钟声里分好了刀口，好人却还在为第一天的票线互相试探。',
+    title: '《十六席 · 残狼惨胜》',
+    outcome: '狼人阵营惨胜 · 仅余一狼',
+    opening: '月蚀庄园摆开十六把椅子：五匹狼、四位神职、七位村民。这一局没有碾压，只有互相放血——预言家验到最后一夜，女巫两瓶药全部打空，猎人响枪带走一匹狼，白痴翻牌自保，而狼队也只剩最后一匹狼拖着残局走进终局。',
   },
   {
     id: 'village-win',
-    title: '《十六席 · 月下翻案》',
-    outcome: '好人阵营胜利',
-    opening: '十六人局里，预言家把验人线压在茶杯下，女巫握紧两瓶药，猎人和白痴各自守着一张底牌。好人决定用最笨也最狠的办法，把五匹狼从票线里一匹匹拖出来。',
+    title: '《十六席 · 残月翻案》',
+    outcome: '好人阵营惨胜 · 仅余两人',
+    opening: '十六人局里，预言家把验人线压在茶杯下，女巫握紧两瓶药，猎人守着一发子弹，白痴藏着一张翻牌底牌。神职会把技能全部交出来，好人也几乎流干最后一滴血，最后能站着的只剩两个人。',
   },
 ] as const
 
@@ -290,7 +290,8 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
 
         if (view.finished) {
           if (!cancelled) {
-            setStory((prev) => prev ? { ...prev, act: '终局 · 封卷', done: true, lines: [...prev.lines, { who: '旁白', text: `游戏结束 · 演示结束：${scenario.outcome}。十六人局里，预言家、女巫、猎人、白痴都交出了自己的技能，赢家也付出了席位与谎言。`, tone: 'win' as const }] } : prev)
+            const survivors = view.players.filter((p) => p.alive).length
+            setStory((prev) => prev ? { ...prev, act: '终局 · 封卷', done: true, lines: [...prev.lines, { who: '旁白', text: `游戏结束 · 演示结束：${scenario.outcome}。终局清点，十六席只剩 ${survivors} 人还站着；预言家验人、女巫双药、猎人开枪、白痴翻牌全部用尽——这不是碾压，是从血里爬出来的惨胜。`, tone: 'win' as const }] } : prev)
           }
           return
         }
@@ -299,9 +300,9 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
           const aliveWolves = view.players.filter((p) => p.alive && wolves.includes(p.id))
           const aliveGood = view.players.filter((p) => p.alive && good.includes(p.id))
           const aliveVillagers = aliveGood.filter((p) => roleOf(roles, p.id) === 'villager')
-          const seerP = view.players.find((p) => p.alive && roleOf(roles, p.id) === 'seer')
-          const witchP = view.players.find((p) => p.alive && roleOf(roles, p.id) === 'witch')
-          const hunterP = view.players.find((p) => p.alive && roleOf(roles, p.id) === 'hunter')
+          const roleAlive = (role: string) => view.players.find((p) => p.alive && roleOf(roles, p.id) === role)
+          const seerP = roleAlive('seer')
+          const witchP = roleAlive('witch')
 
           let target: View['players'][number] | undefined
           let seerTarget: View['players'][number] | undefined
@@ -310,34 +311,34 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
 
           if (scenario.id === 'wolf-win') {
             if (view.round === 1) {
-              target = seerP ?? pick(aliveVillagers) ?? pick(aliveGood)
+              target = aliveVillagers[0] ?? aliveGood[0]
               saveTarget = target
               seerTarget = aliveWolves[0]
             } else if (view.round === 2) {
-              target = seerP ?? pick(aliveVillagers) ?? pick(aliveGood)
-              seerTarget = aliveWolves[1] ?? aliveWolves[0]
-              poisonTarget = pick(aliveVillagers.filter((p) => p.id !== target?.id)) ?? pick(aliveGood.filter((p) => p.id !== target?.id))
-            } else if (view.round === 3) {
-              target = hunterP ?? pick(aliveVillagers) ?? pick(aliveGood)
+              target = seerP ?? aliveVillagers[0] ?? aliveGood[0]
+              seerTarget = aliveWolves[0]
+              poisonTarget = aliveWolves[0]
+            } else if (view.round === 7) {
+              target = roleAlive('idiot') ?? aliveVillagers[0] ?? aliveGood[0]
             } else {
-              target = pick(aliveGood.filter((p) => p.id !== hunterP?.id)) ?? pick(aliveGood)
+              target = aliveVillagers[0] ?? aliveGood[0]
             }
           } else {
             if (view.round === 1) {
-              target = pick(aliveVillagers) ?? pick(aliveGood)
+              target = aliveVillagers[0] ?? aliveGood[0]
               saveTarget = target
               seerTarget = aliveWolves[0]
             } else if (view.round === 2) {
-              target = seerP ?? pick(aliveVillagers) ?? pick(aliveGood)
+              target = seerP ?? aliveVillagers[0] ?? aliveGood[0]
               seerTarget = aliveWolves[0]
               poisonTarget = aliveWolves[0]
               if (poisonTarget && poisonTarget.id === target?.id) {
-                poisonTarget = aliveWolves[1] ?? pick(aliveGood.filter((p) => p.id !== target?.id))
+                poisonTarget = aliveWolves[1] ?? aliveGood.find((p) => p.id !== target?.id)
               }
-            } else if (view.round === 3) {
-              target = hunterP ?? pick(aliveVillagers) ?? pick(aliveGood)
+            } else if (view.round === 4) {
+              target = roleAlive('hunter') ?? aliveVillagers[0] ?? aliveGood[0]
             } else {
-              target = witchP ?? pick(aliveVillagers) ?? pick(aliveGood)
+              target = aliveVillagers[0] ?? aliveGood[0]
             }
           }
 
@@ -346,32 +347,32 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
             const lines: DemoStoryLine[] = aliveWolves.map((wolf, i) => ({
               who: `${seatLabel(view, wolf.id)} 狼人`,
               text: i === 0
-                ? `今晚刀 ${targetSeat}。十六人局好人轮次紧，我们先把关键神职和村民的轮次打乱。`
-                : `同意，刀 ${targetSeat}，明早我继续把票推给好人。`,
+                ? `今晚刀 ${targetSeat}。我们也没剩多少人了，先把神职和村民的轮次一口气打乱。`
+                : `同意，刀 ${targetSeat}，这一刀下去谁都不好过。`,
               tone: 'wolf' as const,
             }))
             if (seerP && seerTarget) {
               lines.push({
                 who: `${seatLabel(view, seerP.id)} 预言家`,
-                text: `昨晚我验了 ${seatLabel(view, seerTarget.id)}，结果是狼人。十六人局狼多，我今天会盯紧这条线。`,
+                text: `我验了 ${seatLabel(view, seerTarget.id)}，结果是狼人。就算今晚我倒下，这条验人线也要留在场上。`,
                 tone: 'good' as const,
               })
             }
             if (witchP && saveTarget) {
               lines.push({
                 who: `${seatLabel(view, witchP.id)} 女巫`,
-                text: `我用解药保住 ${seatLabel(view, saveTarget.id)}。解药只有一瓶，别急着谢我，明天你们照样会怀疑我。`,
+                text: `解药交给 ${seatLabel(view, saveTarget.id)}。狼刀和药瓶对着耗，这一晚先不让他们得手。`,
                 tone: 'good' as const,
               })
             }
             if (witchP && poisonTarget) {
               lines.push({
                 who: `${seatLabel(view, witchP.id)} 女巫`,
-                text: `解药用完了，这瓶毒药给 ${seatLabel(view, poisonTarget.id)}。十六个人里我未必毒得最准，但绝不能让刀口白落。`,
+                text: `解药已经见底，这瓶毒药给 ${seatLabel(view, poisonTarget.id)}。两瓶药都打出去，剩下就交给你们投票了。`,
                 tone: 'good' as const,
               })
             }
-            addLines(lines, `第 ${view.round} 夜 · 十六人局的技能与刀口`)
+            addLines(lines, `第 ${view.round} 夜 · 技能全开与残局刀口`)
 
             for (const wolf of aliveWolves) {
               const token = tokenById.get(wolf.id)
@@ -395,12 +396,10 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
           const aliveWolves = view.players.filter((p) => p.alive && wolves.includes(p.id))
           const aliveGood = view.players.filter((p) => p.alive && good.includes(p.id))
           const hunter = [...roles.entries()].find(([, r]) => r === 'hunter')?.[0]
-          const shotTarget = scenario.id === 'village-win'
-            ? aliveWolves[0]
-            : pick(aliveGood.filter((p) => roleOf(roles, p.id) === 'villager')) ?? pick(aliveGood.filter((p) => p.id !== hunter))
+          const shotTarget = aliveWolves[0] ?? pick(aliveGood.filter((p) => p.id !== hunter))
           addLines([
-            { who: `${hunter ? seatLabel(view, hunter) : '猎人'} 猎人`, text: shotTarget ? `我死可以，但枪要替我说话。最后一发，送给 ${seatLabel(view, shotTarget.id)}。` : '我的枪口空了，但你们的谎话还没说完。', tone: 'good' as const },
-            ...(shotTarget ? [{ who: '旁白', text: `枪声压过十六人的议论，${seatLabel(view, shotTarget.id)} 被猎人带走。`, tone: 'vote' as const }] : []),
+            { who: `${hunter ? seatLabel(view, hunter) : '猎人'} 猎人`, text: shotTarget ? `我死可以，枪必须响。最后一发，送给 ${seatLabel(view, shotTarget.id)}——就算走也要拖一匹狼垫背。` : '我的枪口空了，但你们的谎话还没说完。', tone: 'good' as const },
+            ...(shotTarget ? [{ who: '旁白', text: `枪声压过十六人的议论，${seatLabel(view, shotTarget.id)} 被猎人带走；赢家也在流血。`, tone: 'vote' as const }] : []),
           ], '枪响 · 猎人的最后一发')
           if (hunter && shotTarget) {
             const hunterToken = tokenById.get(hunter)
@@ -410,17 +409,20 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
         } else if (view.phase === 'vote' || view.phase === 'vote_pk') {
           const aliveWolves = view.players.filter((p) => p.alive && wolves.includes(p.id))
           const aliveGood = view.players.filter((p) => p.alive && good.includes(p.id))
+          const aliveVillagers = aliveGood.filter((p) => roleOf(roles, p.id) === 'villager')
           const roleAlive = (role: string) => view.players.find((p) => p.alive && roleOf(roles, p.id) === role)
           let target: View['players'][number] | undefined
           if (scenario.id === 'wolf-win') {
-            if (view.round === 1) target = roleAlive('idiot')
-            else if (view.round === 2) target = roleAlive('witch')
-            else if (view.round === 3) target = roleAlive('idiot')
-            else target = pick(aliveGood.filter((p) => !['hunter', 'idiot'].includes(roleOf(roles, p.id)))) ?? pick(aliveGood)
+            if (view.round === 1) target = roleAlive('hunter')
+            else if (view.round === 2) target = roleAlive('idiot')
+            else if (view.round === 3) target = roleAlive('witch')
+            else if (view.round === 6 || view.round === 7) target = aliveVillagers[0] ?? aliveGood[0]
+            else target = aliveWolves[0] ?? aliveGood[0]
           } else {
-            if (view.round === 1 || view.round === 2) target = aliveWolves[0]
-            else if (view.round === 3) target = roleAlive('idiot')
-            else target = aliveWolves[0] ?? pick(aliveGood)
+            if (view.round === 1 || view.round === 3 || view.round === 7) target = aliveWolves[0] ?? aliveVillagers[0] ?? aliveGood[0]
+            else if (view.round === 2) target = roleAlive('idiot') ?? aliveVillagers[0] ?? aliveGood[0]
+            else if (view.round === 4) target = roleAlive('witch') ?? aliveVillagers[0] ?? aliveGood[0]
+            else target = aliveVillagers[0] ?? aliveGood[0]
           }
           if (target) {
             const targetSeat = seatLabel(view, target.id)
@@ -428,13 +430,16 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
             const wasRevealed = targetRole === 'idiot' && idiotRevealed
             const speakers = view.players.filter((p) => p.alive && p.id !== target.id)
             addLines([
-              { who: '旁白', text: `第 ${view.round} 天，十六人公投开始，票线集中向 ${targetSeat}。有人想保，有人想弃，还有人只是想把水搅浑。`, tone: 'vote' },
+              { who: '旁白', text: `第 ${view.round} 天，十六人公投开始，票线集中向 ${targetSeat}。两边都只剩最后一口气，谁也不敢再投错。`, tone: 'vote' },
               ...speakers.map((p) => ({
                 who: `${seatLabel(view, p.id)} ${label(roles, p.id)}`,
                 text: voteSpeech(roleOf(roles, p.id), targetSeat, view.round, scenario.id),
                 tone: roleOf(roles, p.id) === 'wolf' ? 'wolf' as const : 'good' as const,
               })),
               { who: `${targetSeat} ${label(roles, target.id)} · 申辩`, text: defenseSpeech(targetRole, targetSeat, scenario.id, wasRevealed), tone: targetRole === 'wolf' ? 'wolf' as const : 'good' as const },
+              ...(targetRole === 'idiot' && !idiotRevealed
+                ? [{ who: '旁白', text: `${targetSeat} 翻开白痴牌，本轮免死但从此失去投票权；好人被迫再熬一夜。`, tone: 'vote' as const }]
+                : []),
             ], `第 ${view.round} 天 · 十六人公投`)
             if (targetRole === 'idiot' && !idiotRevealed) idiotRevealed = true
             for (const p of view.players.filter((x) => x.alive && x.id !== target.id)) {

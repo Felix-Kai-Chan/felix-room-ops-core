@@ -1,5 +1,10 @@
-import { ArrowUpRight, BookOpen, BriefcaseBusiness, Clapperboard, Gamepad2, Moon, Play, Sparkles, Users } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowUpRight, BookOpen, BriefcaseBusiness, Clapperboard, Coins, Gamepad2, Moon, Play, Sparkles, Users } from 'lucide-react'
+import { AdRewardDialog } from '@/components/AdRewardDialog'
+import * as api from '@/lib/api'
+import type { Wallet } from '@/lib/api'
 import { gameUrl, PORTAL_CONFIG } from '@/lib/config'
+import { ensurePortalGuest } from '@/lib/player'
 
 interface GameEntry {
   id: string
@@ -42,6 +47,33 @@ const GAMES: GameEntry[] = [
 ]
 
 export default function App() {
+  const [adOpen, setAdOpen] = useState(false)
+  const [wallet, setWallet] = useState<Wallet | null>(null)
+  const [pointsHover, setPointsHover] = useState(false)
+  const [portalToken, setPortalToken] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    ensurePortalGuest()
+      .then(async (guest) => {
+        if (cancelled) return
+        setPortalToken(guest.token)
+        const current = await api.getWallet(guest.token)
+        if (!cancelled) setWallet(current)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function ensurePortalToken(): Promise<string> {
+    if (portalToken) return portalToken
+    const guest = await ensurePortalGuest()
+    setPortalToken(guest.token)
+    return guest.token
+  }
+
   return (
     <div className="relative mx-auto min-h-screen w-full max-w-6xl px-5 py-7">
       <div className="pointer-events-none absolute left-[-4rem] top-20 h-32 w-64 cloud-blob" />
@@ -56,8 +88,36 @@ export default function App() {
             <div className="font-mono text-[10px] tracking-[.18em] text-muted">MOONLIGHT PLAYROOM</div>
           </div>
         </div>
-        <div className="sticker flex items-center gap-1.5 rounded-full border-2 border-ink/70 bg-white/80 px-3 py-1.5 text-[10px] text-muted">
-          <Sparkles className="h-3 w-3 text-sun" /> 卡通牌桌 · 随便坐
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="relative"
+            onMouseEnter={() => setPointsHover(true)}
+            onMouseLeave={() => setPointsHover(false)}
+          >
+            <button
+              type="button"
+              onClick={() => setAdOpen(true)}
+              aria-describedby="portal-points-tip"
+              className="cartoon-button flex items-center gap-1.5 rounded-full border-2 border-ink/70 bg-white/85 px-3 py-1.5 text-[11px] font-semibold text-ink"
+            >
+              <Coins className="h-3.5 w-3.5 text-sun" />
+              <span>积分</span>
+              {wallet && <span className="rounded-full bg-sun/80 px-1.5 py-0.5 font-mono text-[9px] text-ink">{wallet.points}</span>}
+            </button>
+            {pointsHover && (
+              <div
+                id="portal-points-tip"
+                role="tooltip"
+                className="pointer-events-none absolute right-0 top-[calc(100%+9px)] z-20 w-max rounded-xl border-2 border-ink/75 bg-ink px-3 py-2 text-[11px] font-semibold text-white shadow-lg"
+              >
+                看广告可获得积分
+                <span className="absolute -top-1.5 right-6 h-3 w-3 rotate-45 border-l-2 border-t-2 border-ink/75 bg-ink" />
+              </div>
+            )}
+          </div>
+          <div className="sticker flex items-center gap-1.5 rounded-full border-2 border-ink/70 bg-white/80 px-3 py-1.5 text-[10px] text-muted">
+            <Sparkles className="h-3 w-3 text-sun" /> 卡通牌桌 · 随便坐
+          </div>
         </div>
       </header>
 
@@ -114,6 +174,19 @@ export default function App() {
           })}
         </section>
 
+        <section className="cartoon-card relative mt-8 flex flex-wrap items-center justify-between gap-3 rounded-[1.75rem] bg-gradient-to-r from-cream to-white px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="cartoon-button flex h-11 w-11 items-center justify-center rounded-2xl bg-sun text-ink"><Coins className="h-5 w-5" /></span>
+            <div>
+              <div className="font-display text-lg text-ink">看广告 · 得积分</div>
+              <div className="text-[11px] leading-5 text-muted">首页即可看广告攒积分；积分可在狼人杀 / 杀手 3.0 里兑换任意身份牌。</div>
+            </div>
+          </div>
+          <button type="button" onClick={() => setAdOpen(true)} className="cartoon-button inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white">
+            <Play className="h-3.5 w-3.5" /> 看广告领积分
+          </button>
+        </section>
+
         <section className="cartoon-card relative mt-8 rounded-[1.75rem] bg-white/80 px-5 py-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -125,6 +198,14 @@ export default function App() {
           </div>
         </section>
       </main>
+
+      <AdRewardDialog
+        open={adOpen}
+        token={portalToken}
+        onClose={() => setAdOpen(false)}
+        onWallet={setWallet}
+        ensureToken={ensurePortalToken}
+      />
 
       <footer className="relative mt-8 flex flex-wrap items-center justify-between gap-2 border-t-2 border-ink/10 pt-4 font-mono text-[9px] tracking-[.12em] text-muted/70">
         <span>MOONLIGHT PLAYROOM · TWO TABLES</span>

@@ -18,6 +18,7 @@ import type {
   RoomInfo,
   View,
   Wallet,
+  IdentityRedeemResponse,
 } from './types'
 
 export class ApiError extends Error {
@@ -236,6 +237,14 @@ export function claimMockSSV(token: string, adId: string, nonce: string): Promis
     method: 'POST',
     token,
     body: { ad_id: adId, nonce },
+  })
+}
+
+export function redeemIdentity(token: string, ruleSet: string, role: string): Promise<IdentityRedeemResponse> {
+  return request<IdentityRedeemResponse>('/api/v1/me/identity/redeem', {
+    method: 'POST',
+    token,
+    body: { rule_set: ruleSet, role },
   })
 }
 

@@ -25,15 +25,15 @@ interface Params {
 const SCENARIOS = [
   {
     id: 'killer-win',
-    title: '《十六卷 · 暗档追凶》',
-    outcome: '杀手阵营胜利',
-    opening: '第三档案室摊开十六份档案：四名杀手、四名警察、一名医生、一名狙击手和六名平民。灯管闪了三下，杀手在结案章落下之前就改好了口供，警察却还在追一份被调包的名单。',
+    title: '《十六卷 · 血色结案》',
+    outcome: '杀手阵营惨胜 · 仅余一名杀手',
+    opening: '第三档案室摊开十六份档案：四名杀手、四名警察、一名医生、一名狙击手和六名平民。这不是一边倒的案子——警察把查验线铺满全夜，医生成功挡下刀口，狙击手打光两颗子弹带走两名杀手，而杀手阵营也只剩最后一人，靠着与最后一名平民形成均势才把卷宗合上。',
   },
   {
     id: 'village-win',
-    title: '《十六卷 · 警徽翻案》',
-    outcome: '好人阵营胜利',
-    opening: '十六份档案里，四名警察把互相矛盾的证词钉在墙上，医生保下最后一名证人，狙击手则把两颗子弹都留给了杀手。好人决定在警徽熄灭之前，把四名杀手全部拖出档案室。',
+    title: '《十六卷 · 残档翻案》',
+    outcome: '好人阵营惨胜 · 仅余两名幸存者',
+    opening: '十六份档案里，四名警察把互相矛盾的证词钉在墙上，医生连续两夜保下证人，狙击手把两颗子弹都留给了杀手。可好人也在投票里一次次误伤同伴，最后只剩两个人还站在档案室里，才把最后一名杀手拖出卷宗。',
   },
 ] as const
 
@@ -247,6 +247,7 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
       const killers = [...roles.entries()].filter(([, r]) => r === 'killer').map(([id]) => id)
       const good = [...roles.entries()].filter(([, r]) => r !== 'killer').map(([id]) => id)
       const deadSeen = new Set<string>()
+      let sniperShotsUsed = 0
 
       const cast = view.players.slice().sort((a, b) => a.seat - b.seat).map((p) => ({
         who: `${seatLabel(view, p.id)} ${label(roles, p.id)}`,
@@ -269,7 +270,8 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
 
         if (view.finished) {
           if (!cancelled) {
-            setStory((prev) => prev ? { ...prev, act: '终局 · 结案', done: true, lines: [...prev.lines, { who: '旁白', text: `游戏结束 · 演示结束：${scenario.outcome}。十六份档案里，杀手、警察、医生和狙击手都交出了自己的技能，赢家也丢了证人与同伙。`, tone: 'win' as const }] } : prev)
+            const survivors = view.players.filter((p) => p.alive).length
+            setStory((prev) => prev ? { ...prev, act: '终局 · 结案', done: true, lines: [...prev.lines, { who: '旁白', text: `游戏结束 · 演示结束：${scenario.outcome}。终局清点，十六份档案只剩 ${survivors} 人幸存；警察查验、医生救治、狙击手两颗子弹全部用完——这不是碾压，是从血泊里签下的惨胜结案。`, tone: 'win' as const }] } : prev)
           }
           return
         }
@@ -288,28 +290,51 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
           let shootTarget: View['players'][number] | undefined
 
           if (scenario.id === 'killer-win') {
-            target = aliveCivilians[0] ?? pick(aliveGood.filter((p) => p.id !== sniperP?.id)) ?? pick(aliveGood)
-            checkTarget = aliveKillers[0] ?? pick(aliveGood)
             if (view.round === 1) {
+              target = aliveCivilians[0] ?? aliveGood[0]
               healTarget = target
-              shootTarget = aliveCivilians.find((p) => p.id !== target?.id) ?? pick(aliveGood.filter((p) => p.id !== target?.id && p.id !== sniperP?.id))
+              checkTarget = aliveKillers[0] ?? aliveGood[0]
+              shootTarget = aliveKillers[0]
             } else if (view.round === 2) {
-              shootTarget = aliveCivilians.find((p) => p.id !== target?.id) ?? pick(aliveGood.filter((p) => p.id !== target?.id && p.id !== sniperP?.id))
+              target = aliveCivilians[0] ?? aliveGood[0]
+              checkTarget = aliveKillers[0] ?? aliveGood[0]
+              shootTarget = aliveKillers[0]
+            } else if (view.round <= 6) {
+              target = alivePolices[0] ?? aliveCivilians[0] ?? aliveGood[0]
+              checkTarget = aliveKillers[0] ?? aliveGood[0]
+            } else {
+              target = aliveCivilians[0] ?? aliveGood[0]
+              checkTarget = aliveKillers[0] ?? aliveGood[0]
             }
           } else {
-            target = aliveCivilians[0] ?? pick(aliveGood)
-            healTarget = target
-            checkTarget = aliveKillers[0] ?? pick(aliveGood)
-            if (view.round <= 2) shootTarget = aliveKillers[0]
+            if (view.round === 1) {
+              target = aliveCivilians[0] ?? aliveGood[0]
+              healTarget = target
+              checkTarget = aliveKillers[0] ?? aliveGood[0]
+              shootTarget = aliveKillers[1] ?? aliveKillers[0]
+            } else if (view.round === 2) {
+              target = aliveCivilians[0] ?? aliveGood[0]
+              healTarget = target
+              checkTarget = aliveKillers[0] ?? aliveGood[0]
+              shootTarget = aliveKillers[0]
+            } else if (view.round <= 6) {
+              target = alivePolices[0] ?? aliveCivilians[0] ?? aliveGood[0]
+              checkTarget = aliveKillers[0] ?? aliveGood[0]
+            } else {
+              target = aliveCivilians[0] ?? aliveGood[0]
+              checkTarget = aliveKillers[0] ?? aliveGood[0]
+            }
           }
+
+          const willShoot = sniperP && shootTarget && sniperShotsUsed < 2 ? shootTarget : undefined
 
           if (target) {
             const targetSeat = seatLabel(view, target.id)
             const lines: DemoStoryLine[] = aliveKillers.map((killer, i) => ({
               who: `${seatLabel(view, killer.id)} 杀手`,
               text: i === 0
-                ? `今晚处理 ${targetSeat}。十六份档案里，先把最会作证的人划掉，明天再把嫌疑引到别人身上。`
-                : `同意，处理 ${targetSeat}，白天我们继续跟票。`,
+                ? `今晚处理 ${targetSeat}。我们也快被打光了，先把还能作证的人划掉，能拖一轮是一轮。`
+                : `同意，处理 ${targetSeat}，白天我们把票咬紧。`,
               tone: 'wolf' as const,
             }))
             if (checkTarget && alivePolices.length) {
@@ -324,18 +349,18 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
             if (doctorP && healTarget) {
               lines.push({
                 who: `${seatLabel(view, doctorP.id)} 医生`,
-                text: `今晚我把针留给 ${seatLabel(view, healTarget.id)}。如果刀口落在他身上，这一针就能把档案室的门撑到天亮。`,
+                text: `今晚我把针留给 ${seatLabel(view, healTarget.id)}。刀口落在哪里我不管，这一针必须把档案室的门再撑一夜。`,
                 tone: 'good' as const,
               })
             }
-            if (sniperP && shootTarget) {
+            if (willShoot) {
               lines.push({
-                who: `${seatLabel(view, sniperP.id)} 狙击手`,
-                text: `子弹上膛，目标 ${seatLabel(view, shootTarget.id)}。这一枪要么救人，要么毁掉整份口供；我只有两颗子弹，不会浪费。`,
+                who: `${seatLabel(view, sniperP!.id)} 狙击手`,
+                text: `第 ${sniperShotsUsed + 1} 颗子弹上膛，目标 ${seatLabel(view, willShoot.id)}。两颗子弹打光之前，我得替好人带走一个真正的杀手。`,
                 tone: 'good' as const,
               })
             }
-            addLines(lines, `第 ${view.round} 夜 · 十六人档案行动`)
+            addLines(lines, `第 ${view.round} 夜 · 技能齐发与残局行动`)
 
             for (const killer of aliveKillers) {
               const token = tokenById.get(killer.id)
@@ -351,28 +376,42 @@ export function useDemoDirector({ enabled, roomId, identities }: Params) {
               const doctorToken = tokenById.get(doctorP.id)
               if (doctorToken) await act(doctorToken, 'doctor_heal', healTarget.id)
             }
-            if (sniperP && shootTarget) {
+            if (sniperP && willShoot) {
               const sniperToken = tokenById.get(sniperP.id)
-              if (sniperToken) await act(sniperToken, 'sniper_shoot', shootTarget.id)
+              if (sniperToken) {
+                await act(sniperToken, 'sniper_shoot', willShoot.id)
+                sniperShotsUsed += 1
+              }
             }
           }
           await advance(view)
         } else if (view.phase === 'vote' || view.phase === 'vote_pk') {
           const aliveKillers = view.players.filter((p) => p.alive && killers.includes(p.id))
           const aliveGood = view.players.filter((p) => p.alive && good.includes(p.id))
+          const aliveCivilians = aliveGood.filter((p) => roleOf(roles, p.id) === 'civilian')
+          const roleAlive = (role: string) => view.players.find((p) => p.alive && roleOf(roles, p.id) === role)
           let target: View['players'][number] | undefined
           if (scenario.id === 'village-win') {
-            target = aliveKillers[0]
+            if (view.round === 1 || view.round === 7) target = aliveKillers[0] ?? aliveCivilians[0] ?? aliveGood[0]
+            else if (view.round === 2) target = roleAlive('doctor') ?? aliveCivilians[0] ?? aliveGood[0]
+            else target = aliveCivilians[0] ?? aliveGood[0]
           } else {
-            const aliveCivilians = aliveGood.filter((p) => roleOf(roles, p.id) === 'civilian')
-            target = aliveCivilians[0] ?? aliveGood[0]
+            if (view.round === 1 || view.round === 3 || view.round === 4) target = aliveCivilians[0] ?? aliveGood[0]
+            else if (view.round === 2) target = aliveKillers[0] ?? aliveCivilians[0] ?? aliveGood[0]
+            else if (view.round === 5) target = roleAlive('doctor') ?? aliveCivilians[0] ?? aliveGood[0]
+            else if (view.round === 6) target = roleAlive('sniper') ?? aliveCivilians[0] ?? aliveGood[0]
+            else target = undefined
           }
-          if (target) {
+          if (scenario.id === 'killer-win' && view.round === 7) {
+            addLines([
+              { who: '旁白', text: '第 7 天，档案室里只剩最后一名杀手与最后一名平民。投票僵持，没人再能打破均势——刀口与票数各占一半，卷宗在血泊里合上。', tone: 'vote' as const },
+            ], '第 7 天 · 均势结案')
+          } else if (target) {
             const targetSeat = seatLabel(view, target.id)
             const targetRole = roleOf(roles, target.id)
             const speakers = view.players.filter((p) => p.alive && p.id !== target.id)
             addLines([
-              { who: '旁白', text: `第 ${view.round} 天，十六份档案进入公投，票线集中向 ${targetSeat}。有人在保，有人在弃，还有人只想把卷宗搅浑。`, tone: 'vote' },
+              { who: '旁白', text: `第 ${view.round} 天，十六份档案进入公投，票线集中向 ${targetSeat}。两边都只剩最后一口气，谁也不敢再让票散开。`, tone: 'vote' },
               ...speakers.map((p) => ({
                 who: `${seatLabel(view, p.id)} ${label(roles, p.id)}`,
                 text: voteSpeech(roleOf(roles, p.id), targetSeat, view.round, scenario.id),

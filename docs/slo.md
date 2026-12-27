@@ -49,7 +49,7 @@ felix_ws_connections
 RATE_RPS=0 go run ./cmd/loadtest -rooms 2 -players 12 -concurrency 16 -duration 8s
 
 # 多轮 soak（需先启动 server）
-ROUNDS=3 DURATION=30s ROOMS=4 scripts/soak.sh
+ROUNDS=3 DURATION=30s ROOMS=4 scripts/loadtest.sh soak
 ```
 
 容量结论以 `docs/benchmark.md` 为准；扩容优先看 `felix_ws_connections`、CPU 和动作 P99。

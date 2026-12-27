@@ -1,7 +1,28 @@
 import { useState } from 'react'
-import { Archive, BriefcaseBusiness, Dices, Eye, FileSearch, Fingerprint, Home, LogIn, Shield, Stamp } from 'lucide-react'
+import { Archive, BriefcaseBusiness, Coins, Dices, Eye, FileSearch, Fingerprint, Home, LogIn, Shield, Stamp } from 'lucide-react'
+import { IdentityRedeemDialog } from '@/components/IdentityRedeemDialog'
 import { APP_CONFIG } from '@/lib/config'
+import { ROLES } from '@/lib/killer3'
 import { cn } from '@/lib/utils'
+
+const REDEEM_KEY = 'felix.killer3.redeemed-role.v1'
+
+function loadRedeemedRole(): string | null {
+  try {
+    return localStorage.getItem(REDEEM_KEY)
+  } catch {
+    return null
+  }
+}
+
+function saveRedeemedRole(role: string | null) {
+  try {
+    if (role) localStorage.setItem(REDEEM_KEY, role)
+    else localStorage.removeItem(REDEEM_KEY)
+  } catch {
+    // Storage may be unavailable; the in-memory state still works.
+  }
+}
 
 interface LandingProps {
   busy: boolean
@@ -14,6 +35,28 @@ interface LandingProps {
 export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: LandingProps) {
   const [seats, setSeats] = useState(12)
   const [roomId, setRoomId] = useState('')
+  const [redeemOpen, setRedeemOpen] = useState(false)
+  const [redeemedRole, setRedeemedRole] = useState<string | null>(() => loadRedeemedRole())
+
+  function clearRedeemedRole() {
+    saveRedeemedRole(null)
+    setRedeemedRole(null)
+  }
+
+  function handleCreate() {
+    clearRedeemedRole()
+    onCreate(seats)
+  }
+
+  function handleMatch() {
+    clearRedeemedRole()
+    onMatch()
+  }
+
+  function handleDemo() {
+    clearRedeemedRole()
+    onDemo()
+  }
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 py-8">
       <header className="flex items-center justify-between border-b border-mutedink/40 pb-4">
@@ -47,13 +90,17 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
             夜间行动、交叉证词、投票结案——这里只服务《杀手 3.0》档案桌。
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <button type="button" disabled={busy} onClick={() => onCreate(seats)} className="inline-flex items-center gap-2 border-2 border-mutedink bg-ink px-5 py-3 text-sm tracking-wide text-ivory shadow-[4px_5px_0_rgba(37,34,32,.18)] hover:bg-ink/90 disabled:opacity-60">
+            <button type="button" disabled={busy} onClick={handleCreate} className="inline-flex items-center gap-2 border-2 border-mutedink bg-ink px-5 py-3 text-sm tracking-wide text-ivory shadow-[4px_5px_0_rgba(37,34,32,.18)] hover:bg-ink/90 disabled:opacity-60">
               <Archive className="h-4 w-4" /> {busy ? '整理档案…' : `建立 ${seats} 人档案`}
             </button>
-            <button type="button" disabled={busy} onClick={onMatch} className="inline-flex items-center gap-2 border border-mutedink/70 bg-ivory px-5 py-3 text-sm tracking-wide text-ink hover:bg-parchment disabled:opacity-60">
+            <button type="button" disabled={busy} onClick={handleMatch} className="inline-flex items-center gap-2 border border-mutedink/70 bg-ivory px-5 py-3 text-sm tracking-wide text-ink hover:bg-parchment disabled:opacity-60">
               <Dices className="h-4 w-4 text-inkblue" /> 匹配队列
             </button>
-            <button type="button" disabled={busy} onClick={onDemo} className="inline-flex items-center gap-2 border border-inkblue/50 bg-inkblue/5 px-4 py-3 text-sm text-inkblue hover:bg-inkblue/10 disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => setRedeemOpen(true)} className="inline-flex items-center gap-2 border border-inkblue/60 bg-inkblue/5 px-4 py-3 text-sm text-inkblue hover:bg-inkblue/10 disabled:opacity-50">
+              <Coins className="h-4 w-4" /> 积分兑换身份
+              {redeemedRole && <span className="border border-inkblue/40 bg-ivory px-2 py-0.5 font-code text-[10px]">{ROLES[redeemedRole]?.label ?? redeemedRole}</span>}
+            </button>
+            <button type="button" disabled={busy} onClick={handleDemo} className="inline-flex items-center gap-2 border border-inkblue/50 bg-inkblue/5 px-4 py-3 text-sm text-inkblue hover:bg-inkblue/10 disabled:opacity-50">
               <LogIn className="h-4 w-4" /> 演示模式
             </button>
           </div>
@@ -75,11 +122,11 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
               <span className="font-code text-[8px] tracking-[.2em] text-mutedink">FORM 03-A</span>
             </div>
             <div className="mt-4 space-y-3">
-              <button type="button" onClick={() => onCreate(seats)} disabled={busy} className="flex w-full items-center gap-3 border border-mutedink/50 bg-ivory/70 px-4 py-3 text-left hover:border-inkblue disabled:opacity-50">
+              <button type="button" onClick={handleCreate} disabled={busy} className="flex w-full items-center gap-3 border border-mutedink/50 bg-ivory/70 px-4 py-3 text-left hover:border-inkblue disabled:opacity-50">
                 <span className="flex h-9 w-9 items-center justify-center border border-mutedink/40 text-inkblue"><Fingerprint className="h-4 w-4" /></span>
                 <span><span className="block font-display text-sm">新建案件档案</span><span className="block text-[10px] text-mutedink">{seats} 个席位 · 自动补齐本地游客</span></span>
               </button>
-              <button type="button" onClick={onMatch} className="flex w-full items-center gap-3 border border-mutedink/50 bg-ivory/70 px-4 py-3 text-left hover:border-inkblue">
+              <button type="button" onClick={handleMatch} className="flex w-full items-center gap-3 border border-mutedink/50 bg-ivory/70 px-4 py-3 text-left hover:border-inkblue">
                 <span className="flex h-9 w-9 items-center justify-center border border-mutedink/40 text-inkblue"><Dices className="h-4 w-4" /></span>
                 <span><span className="block font-display text-sm">进入匹配队列</span><span className="block text-[10px] text-mutedink">满员自动建档 · 仅限杀手 3.0</span></span>
               </button>
@@ -102,6 +149,15 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
       <footer className="border-t border-mutedink/30 pt-4 text-center font-code text-[9px] tracking-[.16em] text-mutedink/70">
         ARCHIVE 03 · KILLER 3.0 PLAYER CLIENT
       </footer>
+
+      <IdentityRedeemDialog
+        open={redeemOpen}
+        onClose={() => setRedeemOpen(false)}
+        onRedeemed={(role) => {
+          saveRedeemedRole(role)
+          setRedeemedRole(role)
+        }}
+      />
     </div>
   )
 }

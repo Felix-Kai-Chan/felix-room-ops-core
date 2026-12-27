@@ -3,16 +3,18 @@ package gateway
 import (
 	"net/http"
 
+	"felix-room-ops-core/internal/engine"
 	"felix-room-ops-core/internal/lobby"
 	"felix-room-ops-core/internal/matchmaking"
 )
 
 type matchJoinRequest struct {
-	RuleSet  string            `json:"rule_set"`
-	Seats    int               `json:"seats"`
-	Seed     *int64            `json:"seed,omitempty"`
-	Settings map[string]int    `json:"settings,omitempty"`
-	Options  map[string]string `json:"options,omitempty"`
+	RuleSet  string                       `json:"rule_set"`
+	Seats    int                          `json:"seats"`
+	Seed     *int64                       `json:"seed,omitempty"`
+	Settings map[string]int               `json:"settings,omitempty"`
+	Options  map[string]string            `json:"options,omitempty"`
+	Hints    map[string]engine.PlayerHint `json:"hints,omitempty"`
 }
 
 type matchResponse struct {
@@ -36,7 +38,13 @@ func (g *Gateway) handleMatchJoin(w http.ResponseWriter, r *http.Request) {
 	if req.RuleSet == "" {
 		req.RuleSet = "killer3"
 	}
-	ticket, ready, err := g.match.Join(playerID, req.RuleSet, req.Seats)
+	pityRole, _ := g.rewards.PendingIdentity(playerID, req.RuleSet)
+	if req.Hints != nil {
+		if hint, ok := req.Hints[playerID]; ok && hint.PityRole != "" {
+			pityRole = string(hint.PityRole)
+		}
+	}
+	ticket, ready, err := g.match.JoinWithHint(playerID, req.RuleSet, req.Seats, engine.Role(pityRole))
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -46,6 +54,29 @@ func (g *Gateway) handleMatchJoin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, matchResponse{Status: "queued", Ticket: &ticket, Position: position})
 		return
 	}
+	hints := map[string]engine.PlayerHint{}
+	for id, hint := range req.Hints {
+		hints[id] = hint
+	}
+	redeemedPlayers := map[string]string{}
+	for _, t := range ready.Tickets {
+		if h, ok := hints[t.PlayerID]; ok && h.PityRole != "" {
+			continue
+		}
+		if t.PityRole != "" {
+			hints[t.PlayerID] = engine.PlayerHint{PityRole: t.PityRole}
+			redeemedPlayers[t.PlayerID] = string(t.PityRole)
+			continue
+		}
+		if role, ok := g.rewards.PendingIdentity(t.PlayerID, req.RuleSet); ok {
+			hints[t.PlayerID] = engine.PlayerHint{PityRole: engine.Role(role)}
+			redeemedPlayers[t.PlayerID] = role
+		}
+	}
+	var roomHints map[string]engine.PlayerHint
+	if len(hints) > 0 {
+		roomHints = hints
+	}
 	room, err := g.backend.CreateRoom(r.Context(), lobby.CreateRoomRequest{
 		CreatorID:      ready.Tickets[0].PlayerID,
 		RuleSet:        ready.RuleSet,
@@ -53,6 +84,7 @@ func (g *Gateway) handleMatchJoin(w http.ResponseWriter, r *http.Request) {
 		Seed:           req.Seed,
 		Settings:       req.Settings,
 		Options:        req.Options,
+		Hints:          roomHints,
 		IdempotencyKey: "match:" + ready.Tickets[0].ID,
 	})
 	if err != nil {
@@ -61,6 +93,9 @@ func (g *Gateway) handleMatchJoin(w http.ResponseWriter, r *http.Request) {
 		g.match.Requeue(*ready)
 		writeErr(w, err)
 		return
+	}
+	for id := range redeemedPlayers {
+		g.rewards.ClearIdentity(id, req.RuleSet)
 	}
 	g.match.Match(*ready, room.RoomID)
 	writeJSON(w, http.StatusCreated, matchResponse{Status: "matched", RoomID: room.RoomID, Players: ready.Players})

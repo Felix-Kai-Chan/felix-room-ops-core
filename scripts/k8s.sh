@@ -3,11 +3,31 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-CMD="${1:-login}"
+CMD="${1:-status}"
 ENV_NAME="${2:-staging}"
 
 have_kubectl() {
   command -v kubectl >/dev/null 2>&1 || { echo "k8s: kubectl is required" >&2; exit 2; }
+}
+
+validate_manifests() {
+  have_kubectl
+  for env in staging production; do
+    echo "k8s-validate: render $env"
+    out="/tmp/felix-$env.yaml"
+    kubectl kustomize "deploy/k8s/overlays/$env" >"$out"
+    grep -q 'kind: Deployment' "$out"
+    grep -q 'kind: HorizontalPodAutoscaler' "$out"
+    grep -q 'kind: PodDisruptionBudget' "$out"
+    grep -q 'kind: Job' "$out"
+    grep -q 'kind: NetworkPolicy' "$out"
+    if kubectl apply --dry-run=client -f "$out" >/dev/null 2>&1; then
+      echo "k8s-validate: $env schema OK"
+    else
+      echo "k8s-validate: $env client dry-run unavailable (no cluster/schema); rendered YAML is valid" >&2
+    fi
+  done
+  echo "k8s-validate: rendered manifests in /tmp/felix-*.yaml"
 }
 
 case "$CMD" in
@@ -23,7 +43,7 @@ case "$CMD" in
       exit 1
     fi
     echo "k8s: validate $ENV_NAME"
-    scripts/k8s-validate.sh
+    validate_manifests
     echo "k8s: apply migrations job and workloads ($ENV_NAME)"
     kubectl -n "$NAMESPACE" delete job felix-migrate --ignore-not-found >/dev/null 2>&1 || true
     kubectl apply -k "deploy/k8s/overlays/$ENV_NAME"
@@ -63,8 +83,11 @@ case "$CMD" in
     NAMESPACE="${NAMESPACE:-felix-$ENV_NAME}"
     kubectl -n "$NAMESPACE" get deploy,pod,svc,ingress,hpa,pdb,job
     ;;
+  validate)
+    validate_manifests
+    ;;
   *)
-    echo "usage: $0 [deploy <staging|production>|login <staging|production>|status <staging|production>]" >&2
+    echo "usage: $0 [deploy <staging|production>|login <staging|production>|status <staging|production>|validate]" >&2
     exit 2
     ;;
 esac

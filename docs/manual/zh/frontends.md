@@ -2,7 +2,7 @@
 
 **中文** | [English](../en/frontends.md)
 
-> 适用范围：本仓库当前 `apps/` 下的四个 Web 应用（总入口 + 狼人杀 + 杀手 3.0 + Ops Control Plane），以及本地演示脚本 `scripts/demo.sh`、`scripts/test-concurrent.sh`。
+> 适用范围：本仓库当前 `apps/` 下的四个 Web 应用（总入口 + 狼人杀 + 杀手 3.0 + Ops Control Plane），以及本地演示脚本 `scripts/demo.sh`、`scripts/concurrent.sh`。
 >
 > 相关文档：[中文 README](../../../README.md) · [English README](../../../README.en.md) · [English Manual](../en/frontends.md)
 
@@ -32,7 +32,7 @@
 ### 0.1 先启动后端与前端
 
 ```bash
-# 推荐：总入口 + 两个玩家端 + Ops + 后端（内存 Store）
+# 推荐：总入口 + 两个玩家端 + Ops + 后端（自动 PostgreSQL）
 ./scripts/demo.sh all
 
 # 只启动总入口 + 两个玩家端 + 后端（不开 Ops）
@@ -44,9 +44,9 @@
 ./scripts/demo.sh ops
 ```
 
-`scripts/demo.sh` 会复用已经运行的 `:10000` 后端和已存在的各前端端口；对本地演示来说，它使用**内存 Store**，重启后端后旧房间会清空。
+`scripts/demo.sh` 会复用已经运行的 `:10000` 后端和已存在的各前端端口；后端默认自动使用 **PostgreSQL**（优先 `DATABASE_URL`，其次本机 PG，再试 `docker compose up -d db`，都不可用时回退内存 Store）。`DEMO_RESTART=1 ./scripts/demo.sh` 可先停掉占用演示端口的旧进程再启动。
 
-如需 PostgreSQL 模式（持久化、多副本、K8s、故障演练），请使用 `./scripts/dev.sh`、`docker compose up --build` 或 `scripts/k8s*.sh`。
+如需 PostgreSQL 模式（持久化、多副本、K8s、故障演练），请使用 `docker compose up --build` 或 `scripts/k8s*.sh`。
 
 ### 0.2 本地游客身份
 
@@ -210,7 +210,7 @@ night → announce → [hunter_shoot] → [last_words] → speech → vote
 - **自己开一局**：Landing 选择人数 → 点创建房间 → 按提示行动/推进阶段。
 - **匹配**：点「匹配队列」，满员后自动开局。
 - **观战**：输入房间 ID → 点「观战」，只读查看公开视角。
-- **清理演示房**：使用 `./scripts/test-concurrent.sh --clean-only`（关闭所有旧房间），或在 Ops「房间」页强制关房。
+- **清理演示房**：使用 `./scripts/concurrent.sh --clean-only`（关闭所有旧房间），或在 Ops「房间」页强制关房。
 
 ---
 
@@ -311,7 +311,7 @@ night → announce → [hunter_shoot] → [last_words] → speech → vote
 - **自己建档**：选人数 → 点「建立 N 人档案」→ 在牌桌中行动。
 - **匹配**：点「匹配队列」→ 满员自动建档。
 - **旁听**：输入案件编号 → 点「旁听」。
-- **清理档案房**：`./scripts/test-concurrent.sh --clean-only` 或 Ops 强制关房。
+- **清理档案房**：`./scripts/concurrent.sh --clean-only` 或 Ops 强制关房。
 
 ---
 
@@ -365,7 +365,7 @@ night → announce → [hunter_shoot] → [last_words] → speech → vote
 
 #### 4.2.3 典型用法
 
-- 用 `./scripts/test-concurrent.sh` 或 `node scripts/concurrent-demo.mjs` 并发跑一批房间，同时保持 Ops 打开，即可看到活跃房间、事件吞吐、房间矩阵和节点变化。
+- 用 `./scripts/concurrent.sh` 或 `node scripts/concurrent-demo.mjs` 并发跑一批房间，同时保持 Ops 打开，即可看到活跃房间、事件吞吐、房间矩阵和节点变化。
 - 脚本默认跑完后**保留房间**（状态变为「已结束」），方便在 Ops 里查看结果。
 
 ### 4.3 房间（Rooms）
@@ -451,9 +451,9 @@ night → announce → [hunter_shoot] → [last_words] → speech → vote
 | 主题 | 说明 |
 |---|---|
 | 管理令牌 | 本地 `ADMIN_TOKEN` 可为空；设置后请在 Ops 保存 `X-Admin-Token` |
-| 房间清理 | Ops 房间页逐个强制关闭；或 `./scripts/test-concurrent.sh --clean-only` 批量关闭；`--clean` 是先清理再跑新批次 |
-| 本地内存模式 | `scripts/demo.sh` 使用内存 Store，重启后端即清空房间与 Agent 数据 |
-| PostgreSQL 模式 | `scripts/dev.sh` / Docker Compose / K8s 下，未关闭的房间会被恢复；清理必须使用强制关房或 `--clean` |
+| 房间清理 | Ops 房间页逐个强制关闭；或 `./scripts/concurrent.sh --clean-only` 批量关闭；`--clean` 是先清理再跑新批次 |
+| 本地存储模式 | `scripts/demo.sh` 默认自动拉起 PostgreSQL；`STORE=memory` 时使用内存 Store，重启后端即清空房间与 Agent 数据 |
+| PostgreSQL 模式 | Docker Compose / K8s 下，未关闭的房间会被恢复；清理必须使用强制关房或 `--clean` |
 | 审计 | 强制关房、Agent 审批/执行/降级均记录审计或后端日志 |
 
 ### 4.8 常见问题
@@ -461,7 +461,7 @@ night → announce → [hunter_shoot] → [last_words] → speech → vote
 - **房间列表为空**：确认后端 `:10000` 已启动；非本地环境检查 `ADMIN_TOKEN` 是否与后端一致。
 - **指标抓取失败 / Gateway healthz 不可达**：检查 `:10000/healthz` 和后端日志。
 - **批准时报 stale**：Agent 运行后房间又推进了阶段；重新运行 Agent 生成新草案。
-- **房间堆积**：使用 Ops「强制关闭房间」，或命令行 `./scripts/test-concurrent.sh --clean-only`。
+- **房间堆积**：使用 Ops「强制关闭房间」，或命令行 `./scripts/concurrent.sh --clean-only`。
 
 ---
 
@@ -484,7 +484,7 @@ night → announce → [hunter_shoot] → [last_words] → speech → vote
 
 ```bash
 # 清掉旧房间，再并发执行 16人37局 + 12人34局（共 71 局）
-./scripts/test-concurrent.sh --clean
+./scripts/concurrent.sh --clean
 ```
 
 在 Ops 总览中可以同时看到：
@@ -497,14 +497,14 @@ night → announce → [hunter_shoot] → [last_words] → speech → vote
 ### 5.3 只清旧房间
 
 ```bash
-./scripts/test-concurrent.sh --clean-only
+./scripts/concurrent.sh --clean-only
 ```
 
 ### 5.4 排查旧房间残留
 
 1. 打开 Ops「房间」页，搜索或按状态筛选。
 2. 点击目标房间右侧的「强制关闭房间」。
-3. 或执行 `./scripts/test-concurrent.sh --clean-only` 批量清理。
+3. 或执行 `./scripts/concurrent.sh --clean-only` 批量清理。
 4. 内存模式下也可重启后端（会清空所有状态）。
 
 ---

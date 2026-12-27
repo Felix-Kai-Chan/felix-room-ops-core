@@ -114,13 +114,16 @@
 
 ## 快速开始
 
-### 方式 A：一键本地演示（最常用）
+### 方式 A：一键登录演示（最常用）
 
 ```bash
-# 总入口 + 狼人杀 + 杀手 3.0 + Ops + 后端（内存 Store）
+# 一键登录：后端 + 总入口 + 狼人杀 + 杀手 3.0 + Ops（自动拉起 PostgreSQL）
+./scripts/demo.sh
+
+# 同上（显式指定 all）
 ./scripts/demo.sh all
 
-# 只启动总入口 + 两个玩家端 + 后端
+# 只启动总入口 + 两个玩家端 + 后端（不含 Ops）
 ./scripts/demo.sh portal
 
 # 单独启动
@@ -133,37 +136,27 @@
 >
 > `API_PORT` / `PORTAL_PORT` / `WEREWOLF_PORT` / `KILLER3_PORT` / `OPS_PORT` 可覆盖端口。
 >
-> 本地演示后端为内存 Store，重启后端即清空房间；日志在 `/tmp/felix-demo-*.log`。
+> 后端默认自动使用 PostgreSQL：优先已设置的 `DATABASE_URL`，其次本机已运行的 PostgreSQL，再尝试 `docker compose up -d db`，都不可用时回退内存 Store（`STORE=memory` 可强制内存，`STORE=pg` 强制 PG）。`DEMO_RESTART=1 ./scripts/demo.sh` 会先停掉占用演示端口的旧进程再启动；日志在 `/tmp/felix-demo-*.log`。
 
-### 方式 B：一键并发演示（16 人 37 局 + 12 人 34 局）
+### 方式 B：一键混合并发演示（1000 人在线量级）
 
 ```bash
 # 关闭旧房间后并发执行 71 局（狼人杀/杀手3交替分配）
-./scripts/test-concurrent.sh --clean
+./scripts/concurrent.sh --clean
 
 # 只跑测试、保留当前旧房间
-./scripts/test-concurrent.sh
+./scripts/concurrent.sh
 
 # 只关闭旧房间
-./scripts/test-concurrent.sh --clean-only
+./scripts/concurrent.sh --clean-only
 
 # 狼人杀、杀手3各自都跑 37/34 局（共142局）
-./scripts/test-concurrent.sh --each
+./scripts/concurrent.sh --each
 ```
 
-默认运行 `16 人 37 局 + 12 人 34 局`，共 71 个房间同时推进完整对局，适合在 Ops 总览中观察大量活跃房间、事件吞吐与房间矩阵。默认每阶段 `750ms`，结果写入 `/tmp/felix-concurrent-demo-rooms.txt`。
+默认运行 `16 人 37 局 + 12 人 34 局`，共 71 个房间同时推进完整对局，峰值约 1000 名玩家同时在线，适合在 Ops 总览中观察大量活跃房间、事件吞吐与房间矩阵。默认每阶段 `750ms`，结果写入 `/tmp/felix-concurrent-demo-rooms.txt`。
 
-### 方式 C：本地开发（PG + 经典控制台）
-
-```bash
-./scripts/dev.sh
-# 只起服务不打开浏览器
-OPEN=0 ./scripts/dev.sh --no-open
-```
-
-Docker 可用时自动启动 PostgreSQL（映射 `5433`），后端 `:10000`，经典 Web 控制台 `web/` 在 `:5178` 并自动进入 `?demo=1`；Docker/PG 不可用时回退内存 Store。
-
-### 方式 D：Docker Compose
+### 方式 C：Docker Compose / PostgreSQL 模式
 
 ```bash
 docker compose up --build
@@ -183,22 +176,18 @@ docker compose --profile test run --rm store-test
 
 | 脚本 | 作用 | 常用方式 |
 |---|---|---|
-| `scripts/demo.sh` | 一键启动本地演示：复用/启动内存后端、启动指定前端或全部前端 | `./scripts/demo.sh [portal\|werewolf\|killer3\|ops\|all]`；`OPEN=0`、自定义端口 |
-| `scripts/test-concurrent.sh` | **一键并发测试入口**：健康检查后调用 `concurrent-demo.mjs`；支持清理旧房间、透传所有参数 | `./scripts/test-concurrent.sh [--clean\|--clean-only\|--each\|--rooms16 N\|--rooms12 N\|--phase-delay 750ms\|--close-after]` |
+| `scripts/demo.sh` | **一键登录**：自动拉起 PostgreSQL（不可用则回退内存），默认启动全部前端（总入口 + 狼人杀 + 杀手 3.0 + Ops）并打开浏览器 | `./scripts/demo.sh [all\|portal\|werewolf\|killer3\|ops]`；`OPEN=0`、`STORE=auto\|pg\|memory`、`DEMO_RESTART=1`、自定义端口 |
+| `scripts/concurrent.sh` | **一键混合并发**（约 1000 人在线）：健康检查后调用 `concurrent-demo.mjs`；支持清理旧房间、透传所有参数 | `./scripts/concurrent.sh [--clean\|--clean-only\|--each\|--rooms16 N\|--rooms12 N\|--phase-delay 750ms\|--close-after]` |
 | `scripts/concurrent-demo.mjs` | 并发演示引擎（Node 18+）：并发建房、读取各座位视角、同时推进完整对局、输出房间明细；支持管理接口批量关房 | `node scripts/concurrent-demo.mjs --help` |
-| `scripts/dev.sh` | 本地开发一键启动：可自动拉起 Docker PostgreSQL、迁移、构建并启动后端、启动经典 `web/` 并自动登录 | `./scripts/dev.sh [--no-open] [--no-demo] [--seats=6]` |
 | `scripts/demo-lib.sh` | 演示脚本公共库（`build_demo_bin` / `start_server` / `stop_servers`）；被其他脚本 `source`，不单独执行 | `source scripts/demo-lib.sh` |
 
 ### 压测、稳定性与故障演练
 
 | 脚本 | 作用 | 常用方式 |
 |---|---|---|
-| `scripts/soak.sh` | 多轮持久压测：反复执行 loadtest 并抓取 `/metrics` 关键指标 | `ROUNDS=3 DURATION=30s ROOMS=4 ./scripts/soak.sh`；可设 `BASE` / `ADMIN_TOKEN` |
-| `scripts/m3-load.sh` | HTTP 轻量压测：读 view/events + 少量 advance，输出 RPS 与 p50/p95/p99 | `ROOMS=2 PLAYERS=12 DURATION=10s CONCURRENCY=16 ./scripts/m3-load.sh http://127.0.0.1:10000` |
-| `scripts/m6-ws-load.sh` | WebSocket 并发连接压测（`cmd/wsloadtest`） | `ROOMS=10 SEATS=12 DURATION=15s ./scripts/m6-ws-load.sh` |
-| `scripts/m3-drill.sh` | 故障演练：租约接管、fencing、跨实例幂等、owner 转发、WS 接管、Inbox 背压 | 需 `TEST_DATABASE_URL` 指向一次性测试库：`TEST_DATABASE_URL=... ./scripts/m3-drill.sh` |
+| `scripts/loadtest.sh` | 统一压测入口：`load`（HTTP view/events + advance，RPS 与 p50/p95/p99）、`ws`（WebSocket 并发连接）、`soak`（多轮持久压测 + `/metrics` 快照） | `./scripts/loadtest.sh load\|ws\|soak [base]`；`ROOMS` / `PLAYERS` / `SEATS` / `DURATION` / `CONCURRENCY` / `ROUNDS` / `ADMIN_TOKEN` |
 | `scripts/demo-owner-failover.sh` | 启动两个后端 A/B，`kill -9` 房主节点，验证客户端重连、租约接管、`after` 历史补发 | 需 `DATABASE_URL`、`go`、`curl`、`jq`（`psql` 可选） |
-| `scripts/chaos.sh` | 混沌入口：`suite`（租约/fencing/WS/Agent 降级测试）、`owner-kill`（调用 failover 脚本）、`llm-timeout`（离线 Agent 降级评测） | `TEST_DATABASE_URL=... ./scripts/chaos.sh suite`；`DATABASE_URL=... ./scripts/chaos.sh owner-kill` |
+| `scripts/chaos.sh` | 混沌/演练入口：`suite`（租约/fencing/WS/Agent 降级测试）、`owner-kill`（调用 failover 脚本）、`llm-timeout`（离线 Agent 降级评测）、`drill`（M3 故障演练：租约接管/fencing/幂等/转发/背压） | `TEST_DATABASE_URL=... ./scripts/chaos.sh suite\|drill`；`DATABASE_URL=... ./scripts/chaos.sh owner-kill` |
 | `scripts/backup-restore.sh` | PG 备份恢复演练：`pg_dump` → 重建临时库 → `pg_restore` → 核对表行数 | `DATABASE_URL=... ./scripts/backup-restore.sh`；可用 `RESTORE_DB` / `DUMP` 覆盖 |
 | `scripts/staging-smoke.sh` | 预发/线上烟测：`/healthz`、管理员 `/metrics`、游客建房、启动 dry-run `ops_agent` | `BASE=https://... ADMIN_TOKEN=... ./scripts/staging-smoke.sh` |
 
@@ -208,11 +197,10 @@ docker compose --profile test run --rm store-test
 |---|---|---|
 | `scripts/m5-eval.sh` | Agent 离线评估：运行 `TestAgentOfflineEval`，输出工具/动作准确率与越权写拦截率 | `./scripts/m5-eval.sh` |
 | `scripts/demo-agent-approval.sh` | 演示 Agent 闭环：启动后端 → 建房 → 创建 `ops_agent` dry-run → 人工批准 → 查询审计 | `./scripts/demo-agent-approval.sh`（需 `go`、`curl`、`jq`） |
-| `scripts/k8s-validate.sh` | 渲染并校验 `deploy/k8s/overlays/{staging,production}`（Deployment / HPA / PDB / Job / NetworkPolicy），输出 `/tmp/felix-*.yaml` | `./scripts/k8s-validate.sh`（需 `kubectl`） |
 | `scripts/k8s-local.sh` | 本地 kind 一键部署：创建集群、构建镜像、加载 Postgres 与应用镜像、创建 Secret、部署 staging overlay | `./scripts/k8s-local.sh`（需 `docker`、`kubectl`、`kind`、`go`、`npm`） |
-| `scripts/k8s.sh` | 已有集群的部署 / 登录 / 查看状态（port-forward 前端并打开 `?demo=1`） | `./scripts/k8s.sh deploy staging`、`./scripts/k8s.sh login staging`、`./scripts/k8s.sh status staging` |
+| `scripts/k8s.sh` | 已有集群的部署 / 登录 / 查看状态 / 校验清单（`deploy` 自动校验，`login` port-forward 前端并打开 `?demo=1`） | `./scripts/k8s.sh deploy staging`、`./scripts/k8s.sh login staging`、`./scripts/k8s.sh status staging`、`./scripts/k8s.sh validate` |
 
-> **并发脚本补充**：`scripts/test-concurrent.sh` 默认操作本地 `http://127.0.0.1:10000`，可用 `FELIX_BASE_URL` 覆盖；`--admin-token` 或 `ADMIN_TOKEN` 用于非本地环境。`scripts/concurrent-demo.mjs` 直接支持 `--base`、`--rooms16`、`--rooms12`、`--each`、`--phase-delay`、`--create-concurrency`、`--seed`、`--clean`、`--clean-only`、`--close-after`、`--admin-token`、`--out`，执行 `--help` 可查看全部选项。
+> **并发脚本补充**：`scripts/concurrent.sh` 默认操作本地 `http://127.0.0.1:10000`，可用 `FELIX_BASE_URL` 覆盖；`--admin-token` 或 `ADMIN_TOKEN` 用于非本地环境。`scripts/concurrent-demo.mjs` 直接支持 `--base`、`--rooms16`、`--rooms12`、`--each`、`--phase-delay`、`--create-concurrency`、`--seed`、`--clean`、`--clean-only`、`--close-after`、`--admin-token`、`--out`，执行 `--help` 可查看全部选项。
 
 ### 前端 npm 命令
 
@@ -230,7 +218,7 @@ npm test
 npm run build
 ```
 
-经典控制台 `web/`（`:5178`，`scripts/dev.sh` 使用）：
+经典控制台 `web/`（`:5178`，已停止随演示脚本启动，可手动运行）：
 
 ```bash
 cd web
@@ -312,7 +300,7 @@ apps/
 ├── killer3-web/  杀手 3.0 前端（:5176）
 └── ops-web/      Ops Control Plane（:5177）
 
-web/              经典 Ops/协议控制台（:5178，scripts/dev.sh）
+web/              经典 Ops/协议控制台（:5178，手动 `npm run dev`）
 scripts/          一键启动、并发演示、压测、演练、K8s 与运维脚本
 docs/             手册、基线、SLO、Runbook、演示 GIF、架构图与截图
 deploy/           Docker / K8s overlays / Prometheus / Grafana / Loki
@@ -421,7 +409,7 @@ TEST_DATABASE_URL='postgres://user:pass@localhost:5432/felix_test?sslmode=disabl
 
 # 故障演练（PG）
 TEST_DATABASE_URL='postgres://user:pass@localhost:5432/felix_test?sslmode=disable' \
-  ./scripts/m3-drill.sh
+  ./scripts/chaos.sh drill
 ```
 
 前端质量检查（`web/`、`apps/werewolf-web`、`apps/killer3-web`、`apps/game-portal`、`apps/ops-web`）：
@@ -448,8 +436,8 @@ CI（`.github/workflows/ci.yml`）在 push / PR 时执行：
 - **多副本与生产化**：PG 租约 + fencing token、owner 透明转发、旧 owner 提交拒绝、优雅停机接管、`cmd/migrate`、Docker Compose、K8s base/staging/production overlay、HPA/PDB/NetworkPolicy、GHCR 发布流水线
 - **AI Agent 旁路层**：只读工具白名单 + JSON schema 校验、dry-run 草案、人工审批与 stale 校验、审计账本、委托策略、`delegate` / `ops_agent` / `review_coach` / `commentary`、LLM 重试/限流/降级/成本指标、18 条确定性 Offline Eval
 - **前端与体验**：月光游戏厅（:5180）、狼人杀（:5175）、杀手 3.0（:5176）、Ops Control Plane（:5177，中英切换）；匹配队列、只读观战、AI 解说「说书人手札」/剧本放映、Mock 激励视频积分、Ops 房间治理与强制关房
-- **并发演示与测试**：`scripts/test-concurrent.sh` + `scripts/concurrent-demo.mjs` 可一键并发执行 16 人 37 局 + 12 人 34 局（可按玩法各自执行、可清理旧房间），并在 Ops 中实时观察
-- **可观测与演练**：`/metrics`、结构化日志、可选 OTLP tracing、Prometheus 规则、Grafana/Loki 配置、pprof、`soak.sh`、`backup-restore.sh`、`chaos.sh`、`staging-smoke.sh`、owner failover 与 Agent 审批演示 GIF
+- **并发演示与测试**：`scripts/concurrent.sh` + `scripts/concurrent-demo.mjs` 可一键混合并发执行 16 人 37 局 + 12 人 34 局（约 1000 人在线量级，可按玩法各自执行、可清理旧房间），并在 Ops 中实时观察
+- **可观测与演练**：`/metrics`、结构化日志、可选 OTLP tracing、Prometheus 规则、Grafana/Loki 配置、pprof、`loadtest.sh`、`backup-restore.sh`、`chaos.sh`、`staging-smoke.sh`、owner failover 与 Agent 审批演示 GIF
 - **文档**：中文 README（默认）、英文 README、中文/英文前端使用说明书、系统架构图、前端截图、`docs/benchmark.md`、`docs/slo.md`、`docs/runbook.md`
 
 ---

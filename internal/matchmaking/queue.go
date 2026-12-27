@@ -7,6 +7,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"felix-room-ops-core/internal/engine"
 )
 
 var (
@@ -18,12 +20,13 @@ var (
 // first implementation; the interface is intentionally small so a PG/Redis
 // queue can replace it without changing the gateway contract.
 type Ticket struct {
-	ID        string    `json:"ticket_id"`
-	PlayerID  string    `json:"player_id"`
-	RuleSet   string    `json:"rule_set"`
-	Seats     int       `json:"seats"`
-	CreatedAt time.Time `json:"created_at"`
-	RoomID    string    `json:"room_id,omitempty"`
+	ID        string      `json:"ticket_id"`
+	PlayerID  string      `json:"player_id"`
+	RuleSet   string      `json:"rule_set"`
+	Seats     int         `json:"seats"`
+	PityRole  engine.Role `json:"pity_role,omitempty"`
+	CreatedAt time.Time   `json:"created_at"`
+	RoomID    string      `json:"room_id,omitempty"`
 }
 
 // Ready is returned when a full group is available.
@@ -57,6 +60,12 @@ func New(now func() time.Time) *Queue {
 }
 
 func (q *Queue) Join(playerID, ruleSet string, seats int) (Ticket, *Ready, error) {
+	return q.JoinWithHint(playerID, ruleSet, seats, "")
+}
+
+// JoinWithHint queues a player and carries an optional redeemed role hint
+// (from a points-based identity redemption) into the matched room.
+func (q *Queue) JoinWithHint(playerID, ruleSet string, seats int, pityRole engine.Role) (Ticket, *Ready, error) {
 	if playerID == "" || ruleSet == "" || seats < 2 || seats > 16 {
 		return Ticket{}, nil, ErrInvalidSeats
 	}
@@ -64,6 +73,10 @@ func (q *Queue) Join(playerID, ruleSet string, seats int) (Ticket, *Ready, error
 	defer q.mu.Unlock()
 	if existing, ok := q.byPlayer[playerID]; ok {
 		if existing.RuleSet == ruleSet && existing.Seats == seats {
+			if pityRole != "" && existing.PityRole != pityRole {
+				existing.PityRole = pityRole
+				q.updateTicketLocked(existing)
+			}
 			return existing, nil, nil
 		}
 		q.removeLocked(playerID)
@@ -76,6 +89,7 @@ func (q *Queue) Join(playerID, ruleSet string, seats int) (Ticket, *Ready, error
 		PlayerID:  playerID,
 		RuleSet:   ruleSet,
 		Seats:     seats,
+		PityRole:  pityRole,
 		CreatedAt: q.now().UTC(),
 	}
 	q.byPlayer[playerID] = ticket
@@ -128,6 +142,17 @@ func (q *Queue) Leave(playerID string) bool {
 	delete(q.matched, playerID)
 	delete(q.matchedAt, playerID)
 	return removed
+}
+
+func (q *Queue) updateTicketLocked(updated Ticket) {
+	key := queueKey(updated.RuleSet, updated.Seats)
+	list := q.queues[key]
+	for i, t := range list {
+		if t.PlayerID == updated.PlayerID {
+			list[i] = updated
+			break
+		}
+	}
 }
 
 func (q *Queue) removeLocked(playerID string) bool {

@@ -6,11 +6,13 @@ import tailwindcss from '@tailwindcss/vite'
 const apiTarget = process.env.VITE_API_PROXY ?? 'http://127.0.0.1:10000'
 
 export default defineConfig({
+  cacheDir: fileURLToPath(new URL('./.vite', import.meta.url)),
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
+    dedupe: ['react', 'react-dom'],
   },
   server: {
     port: 5177,

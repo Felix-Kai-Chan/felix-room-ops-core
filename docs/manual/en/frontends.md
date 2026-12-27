@@ -2,7 +2,7 @@
 
 [中文](../zh/frontends.md) | **English**
 
-> Scope: the four Web apps under `apps/` (Portal + Werewolf + Killer 3.0 + Ops Control Plane), plus local demo launchers `scripts/demo.sh` and `scripts/test-concurrent.sh`.
+> Scope: the four Web apps under `apps/` (Portal + Werewolf + Killer 3.0 + Ops Control Plane), plus local demo launchers `scripts/demo.sh` and `scripts/concurrent.sh`.
 >
 > See also: [Chinese README](../../../README.md) · [English README](../../../README.en.md) · [中文使用说明书](../zh/frontends.md)
 
@@ -32,7 +32,7 @@
 ### 0.1 Start Backend and Frontends First
 
 ```bash
-# Recommended: Portal + both game clients + Ops + backend (in-memory Store)
+# Recommended: Portal + both game clients + Ops + backend (PostgreSQL auto-started)
 ./scripts/demo.sh all
 
 # Portal + both game clients + backend (no Ops)
@@ -44,9 +44,9 @@
 ./scripts/demo.sh ops
 ```
 
-`scripts/demo.sh` reuses an already-running backend on `:10000` and any frontend port already in use. For local demos it runs an **in-memory Store**, so restarting the backend clears old rooms.
+`scripts/demo.sh` reuses an already-running backend on `:10000` and any frontend port already in use. The backend uses **PostgreSQL** automatically (explicit `DATABASE_URL`, then local PG, then `docker compose up -d db`, falling back to an in-memory Store). Use `DEMO_RESTART=1 ./scripts/demo.sh` to stop old processes on the demo ports first.
 
-For PostgreSQL mode (persistence, multi-replica, K8s, fault drills), use `./scripts/dev.sh`, `docker compose up --build`, or `scripts/k8s*.sh`.
+For PostgreSQL mode (persistence, multi-replica, K8s, fault drills), use `docker compose up --build` or `scripts/k8s*.sh`.
 
 ### 0.2 Local Guest Identities
 
@@ -210,7 +210,7 @@ night → announce → [hunter_shoot] → [last_words] → speech → vote
 - **Play**: pick seats on Landing → create room → act/advance as prompted.
 - **Matchmaking**: click **Matchmaking queue**; room starts when full.
 - **Spectate**: enter room ID → **Spectate**.
-- **Clean demo rooms**: `./scripts/test-concurrent.sh --clean-only`, or force-close rooms in Ops.
+- **Clean demo rooms**: `./scripts/concurrent.sh --clean-only`, or force-close rooms in Ops.
 
 ---
 
@@ -311,7 +311,7 @@ night → announce → [hunter_shoot] → [last_words] → speech → vote
 - **Create case file**: choose seats → **Create case file** → act at the table.
 - **Matchmaking**: **Matchmaking queue** → auto-create when full.
 - **Listen in**: enter case number → **Listen in** (read-only).
-- **Clean case files**: `./scripts/test-concurrent.sh --clean-only` or force-close in Ops.
+- **Clean case files**: `./scripts/concurrent.sh --clean-only` or force-close in Ops.
 
 ---
 
@@ -365,7 +365,7 @@ night → announce → [hunter_shoot] → [last_words] → speech → vote
 
 #### 4.2.3 Typical Workflow
 
-Run `./scripts/test-concurrent.sh` or `node scripts/concurrent-demo.mjs` while Ops is open to watch active rooms, throughput, the room matrix, and node changes in real time. The batch driver leaves finished rooms in place by default so you can inspect results in Ops.
+Run `./scripts/concurrent.sh` or `node scripts/concurrent-demo.mjs` while Ops is open to watch active rooms, throughput, the room matrix, and node changes in real time. The batch driver leaves finished rooms in place by default so you can inspect results in Ops.
 
 ### 4.3 Rooms
 
@@ -450,9 +450,9 @@ Subtitle: **Tool whitelist, offline evaluation, prompt versions, and dry-run con
 | Topic | Description |
 |---|---|
 | Admin token | Blank `ADMIN_TOKEN` is fine locally; if set, save `X-Admin-Token` in Ops |
-| Room cleanup | Force-close individually in Ops Rooms; or `./scripts/test-concurrent.sh --clean-only`; `--clean` cleans then runs a new batch |
-| Local in-memory mode | `scripts/demo.sh` uses in-memory Store; restarting backend clears rooms and Agent data |
-| PostgreSQL mode | `scripts/dev.sh` / Docker Compose / K8s restore unclosed rooms after restart; use force-close or `--clean` to actually remove them |
+| Room cleanup | Force-close individually in Ops Rooms; or `./scripts/concurrent.sh --clean-only`; `--clean` cleans then runs a new batch |
+| Local store mode | `scripts/demo.sh` auto-starts PostgreSQL by default; with `STORE=memory` it uses an in-memory Store, so restarting clears rooms and Agent data |
+| PostgreSQL mode | Under Docker Compose / K8s, unclosed rooms are restored after restart; cleanup requires force-close or `--clean` |
 | Audit | Force-close and Agent approval/execution/fallback events are audited or logged by the backend |
 
 ### 4.8 FAQ
@@ -460,7 +460,7 @@ Subtitle: **Tool whitelist, offline evaluation, prompt versions, and dry-run con
 - **Empty room list**: confirm backend on `:10000`; in non-local environments check `ADMIN_TOKEN` matches backend.
 - **Metrics fetch failed / Gateway healthz unreachable**: check `:10000/healthz` and backend logs.
 - **STALE on approve**: the room advanced after the draft was generated; re-run the Agent to produce a fresh draft.
-- **Room pile-up**: force-close in Ops Rooms, or run `./scripts/test-concurrent.sh --clean-only`.
+- **Room pile-up**: force-close in Ops Rooms, or run `./scripts/concurrent.sh --clean-only`.
 
 ---
 
@@ -483,7 +483,7 @@ Open:
 
 ```bash
 # Close old rooms, then run 37 × 16-player + 34 × 12-player games (71 total) concurrently
-./scripts/test-concurrent.sh --clean
+./scripts/concurrent.sh --clean
 ```
 
 Watch Ops Overview for:
@@ -496,14 +496,14 @@ Watch Ops Overview for:
 ### 5.3 Close Old Rooms Only
 
 ```bash
-./scripts/test-concurrent.sh --clean-only
+./scripts/concurrent.sh --clean-only
 ```
 
 ### 5.4 Clean Up Leftover Rooms
 
 1. Open Ops **Rooms**, search/filter by status.
 2. Click **Force close room** on target rooms.
-3. Or run `./scripts/test-concurrent.sh --clean-only`.
+3. Or run `./scripts/concurrent.sh --clean-only`.
 4. In in-memory mode, restarting the backend also clears everything.
 
 ---

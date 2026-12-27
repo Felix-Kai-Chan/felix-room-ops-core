@@ -12,7 +12,7 @@ fi
 
 if ! curl -fsS --max-time 3 "${BASE_URL}/healthz" >/dev/null 2>&1; then
   echo "后端未就绪：${BASE_URL}" >&2
-  echo "请先启动后端与 Ops（例如 ./scripts/demo.sh all，或 go run ./cmd/server），再执行本脚本。" >&2
+  echo "请先启动后端与 Ops（例如 ./scripts/demo.sh all），再执行本脚本。" >&2
   exit 1
 fi
 

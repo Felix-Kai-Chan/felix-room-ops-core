@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 
 import * as api from '@/lib/api'
 import { APP_CONFIG } from '@/lib/config'
+import { ensurePlayerGuest } from '@/lib/player'
 import type { ConnState, Identity, RoomEvent, SessionMeta, View, WsFrame } from '@/lib/types'
 
 const STORAGE_KEY = 'felix-killer3.session.v1'
@@ -297,7 +298,11 @@ export function useRoomSession() {
     setCreating(true)
     let createdMeta: SessionMeta | null = null
     try {
-      const guests = await Promise.all(Array.from({ length: params.seats }, () => api.issueGuest()))
+      const [creator, ...others] = await Promise.all([
+        ensurePlayerGuest(),
+        ...Array.from({ length: Math.max(0, params.seats - 1) }, () => api.issueGuest()),
+      ])
+      const guests = [creator, ...others]
       const identities: Identity[] = guests.map((g, i) => ({ seat: i, playerId: g.player_id, token: g.token }))
 
       const info = await api.createRoom(

@@ -114,10 +114,13 @@ A horizontally scalable multi-room game backend (Werewolf and Killer 3.0), four 
 
 ## Quick Start
 
-### Option A: One-command Local Demo (recommended)
+### Option A: One-click Login Demo (recommended)
 
 ```bash
-# Portal + Werewolf + Killer 3.0 + Ops + backend (in-memory Store)
+# One-click login: backend + portal + werewolf + killer 3.0 + ops (PostgreSQL auto-started)
+./scripts/demo.sh
+
+# Same as above (explicitly all)
 ./scripts/demo.sh all
 
 # Portal + both game clients + backend (no Ops)
@@ -133,37 +136,27 @@ A horizontally scalable multi-room game backend (Werewolf and Killer 3.0), four 
 >
 > Override ports with `API_PORT`, `PORTAL_PORT`, `WEREWOLF_PORT`, `KILLER3_PORT`, `OPS_PORT`.
 >
-> The demo backend uses an in-memory Store; restarting clears rooms. Logs: `/tmp/felix-demo-*.log`.
+> The backend prefers PostgreSQL automatically: an explicit `DATABASE_URL`, then a local running PostgreSQL, then `docker compose up -d db`, falling back to an in-memory Store if none is available (`STORE=memory` forces memory, `STORE=pg` requires PG). `DEMO_RESTART=1 ./scripts/demo.sh` stops old processes on the demo ports first. Logs: `/tmp/felix-demo-*.log`.
 
-### Option B: One-command Concurrent Demo (37 × 16-player + 34 × 12-player)
+### Option B: One-command Mixed Concurrency Demo (~1000 concurrent online)
 
 ```bash
 # Close old rooms, then run 71 games concurrently (Werewolf / Killer3 interleaved)
-./scripts/test-concurrent.sh --clean
+./scripts/concurrent.sh --clean
 
 # Run tests and keep existing old rooms
-./scripts/test-concurrent.sh
+./scripts/concurrent.sh
 
 # Only close old rooms
-./scripts/test-concurrent.sh --clean-only
+./scripts/concurrent.sh --clean-only
 
 # Run 37/34 for each game separately (142 games total)
-./scripts/test-concurrent.sh --each
+./scripts/concurrent.sh --each
 ```
 
-By default it runs `37 × 16-player + 34 × 12-player` (71 rooms) in parallel through complete games—ideal for watching active rooms, event throughput, and the room matrix in Ops. Per-phase delay defaults to `750ms`; room details are written to `/tmp/felix-concurrent-demo-rooms.txt`.
+By default it runs `37 × 16-player + 34 × 12-player` (71 rooms) in parallel through complete games—about 1000 players concurrently online, ideal for watching active rooms, event throughput, and the room matrix in Ops. Per-phase delay defaults to `750ms`; room details are written to `/tmp/felix-concurrent-demo-rooms.txt`.
 
-### Option C: Local Development (PostgreSQL + legacy console)
-
-```bash
-./scripts/dev.sh
-# Start services without opening a browser
-OPEN=0 ./scripts/dev.sh --no-open
-```
-
-When Docker is available, it starts PostgreSQL (mapped to `5433`), backend on `:10000`, and the legacy `web/` console on `:5178` with `?demo=1`; otherwise it falls back to the in-memory Store.
-
-### Option D: Docker Compose
+### Option C: Docker Compose / PostgreSQL Mode
 
 ```bash
 docker compose up --build
@@ -183,22 +176,18 @@ All scripts live in `scripts/` and are executable unless noted.
 
 | Script | Purpose | Typical usage |
 |---|---|---|
-| `scripts/demo.sh` | One-command local demo: reuse/start in-memory backend and launch selected frontends | `./scripts/demo.sh [portal\|werewolf\|killer3\|ops\|all]`; `OPEN=0`, custom ports |
-| `scripts/test-concurrent.sh` | **One-command concurrent test entry**: health check, then invokes `concurrent-demo.mjs`; supports old-room cleanup and passes all flags through | `./scripts/test-concurrent.sh [--clean\|--clean-only\|--each\|--rooms16 N\|--rooms12 N\|--phase-delay 750ms\|--close-after]` |
+| `scripts/demo.sh` | **One-click login**: auto-starts PostgreSQL (falls back to in-memory), launches all frontends by default (portal + werewolf + killer 3.0 + ops) and opens the browser | `./scripts/demo.sh [all\|portal\|werewolf\|killer3\|ops]`; `OPEN=0`, `STORE=auto\|pg\|memory`, `DEMO_RESTART=1`, custom ports |
+| `scripts/concurrent.sh` | **One-command mixed concurrency** (~1000 concurrent online): health check, then invokes `concurrent-demo.mjs`; supports old-room cleanup and passes all flags through | `./scripts/concurrent.sh [--clean\|--clean-only\|--each\|--rooms16 N\|--rooms12 N\|--phase-delay 750ms\|--close-after]` |
 | `scripts/concurrent-demo.mjs` | Concurrent demo engine (Node 18+): creates rooms concurrently, reads every seat's view, advances full games, writes room details; supports admin batch close | `node scripts/concurrent-demo.mjs --help` |
-| `scripts/dev.sh` | Local dev launcher: optional Docker PG, migrations, backend build/start, legacy `web/` auto-login demo | `./scripts/dev.sh [--no-open] [--no-demo] [--seats=6]` |
 | `scripts/demo-lib.sh` | Shared helpers (`build_demo_bin` / `start_server` / `stop_servers`) sourced by other scripts; not run directly | `source scripts/demo-lib.sh` |
 
 ### Load, Soak, and Fault Drills
 
 | Script | Purpose | Typical usage |
 |---|---|---|
-| `scripts/soak.sh` | Multi-round soak load: repeated loadtest plus `/metrics` snapshot | `ROUNDS=3 DURATION=30s ROOMS=4 ./scripts/soak.sh`; `BASE` / `ADMIN_TOKEN` |
-| `scripts/m3-load.sh` | Lightweight HTTP load: view/events reads plus a few advances; RPS and p50/p95/p99 | `ROOMS=2 PLAYERS=12 DURATION=10s CONCURRENCY=16 ./scripts/m3-load.sh http://127.0.0.1:10000` |
-| `scripts/m6-ws-load.sh` | WebSocket concurrent connection load (`cmd/wsloadtest`) | `ROOMS=10 SEATS=12 DURATION=15s ./scripts/m6-ws-load.sh` |
-| `scripts/m3-drill.sh` | Fault drill: lease takeover, fencing, cross-instance idempotency, owner forwarding, WS takeover, inbox backpressure | Requires disposable `TEST_DATABASE_URL=... ./scripts/m3-drill.sh` |
+| `scripts/loadtest.sh` | Unified load entry: `load` (HTTP view/events + advance, RPS and p50/p95/p99), `ws` (WebSocket concurrent connections), `soak` (multi-round soak + `/metrics` snapshot) | `./scripts/loadtest.sh load\|ws\|soak [base]`; `ROOMS` / `PLAYERS` / `SEATS` / `DURATION` / `CONCURRENCY` / `ROUNDS` / `ADMIN_TOKEN` |
 | `scripts/demo-owner-failover.sh` | Start two servers A/B, `kill -9` owner, verify client reconnect, lease takeover, `after` backfill | Requires `DATABASE_URL`, `go`, `curl`, `jq` (`psql` optional) |
-| `scripts/chaos.sh` | Chaos entry: `suite` (lease/fencing/WS/Agent degradation tests), `owner-kill` (runs failover script), `llm-timeout` (offline Agent degradation eval) | `TEST_DATABASE_URL=... ./scripts/chaos.sh suite`; `DATABASE_URL=... ./scripts/chaos.sh owner-kill` |
+| `scripts/chaos.sh` | Chaos/drill entry: `suite` (lease/fencing/WS/Agent degradation tests), `owner-kill` (runs failover script), `llm-timeout` (offline Agent degradation eval), `drill` (M3 fault drill: lease takeover/fencing/idempotency/forwarding/backpressure) | `TEST_DATABASE_URL=... ./scripts/chaos.sh suite\|drill`; `DATABASE_URL=... ./scripts/chaos.sh owner-kill` |
 | `scripts/backup-restore.sh` | PostgreSQL backup/restore drill: `pg_dump` → recreate temp DB → `pg_restore` → row-count verification | `DATABASE_URL=... ./scripts/backup-restore.sh`; `RESTORE_DB` / `DUMP` overrides |
 | `scripts/staging-smoke.sh` | Staging/prod smoke: `/healthz`, admin `/metrics`, guest room, dry-run `ops_agent` | `BASE=https://... ADMIN_TOKEN=... ./scripts/staging-smoke.sh` |
 
@@ -208,11 +197,10 @@ All scripts live in `scripts/` and are executable unless noted.
 |---|---|---|
 | `scripts/m5-eval.sh` | Agent offline eval: runs `TestAgentOfflineEval` for tool/action accuracy and unauthorized-write blocking | `./scripts/m5-eval.sh` |
 | `scripts/demo-agent-approval.sh` | Agent round-trip demo: start backend → create room → `ops_agent` dry-run → human approve → query audit | `./scripts/demo-agent-approval.sh` (requires `go`, `curl`, `jq`) |
-| `scripts/k8s-validate.sh` | Render and validate `deploy/k8s/overlays/{staging,production}` (Deployment / HPA / PDB / Job / NetworkPolicy); outputs `/tmp/felix-*.yaml` | `./scripts/k8s-validate.sh` (requires `kubectl`) |
 | `scripts/k8s-local.sh` | One-command local kind deployment: cluster, images, Postgres, secret, staging overlay | `./scripts/k8s-local.sh` (requires `docker`, `kubectl`, `kind`, `go`, `npm`) |
-| `scripts/k8s.sh` | Existing-cluster deploy / login / status (port-forward frontend and open `?demo=1`) | `./scripts/k8s.sh deploy staging`, `./scripts/k8s.sh login staging`, `./scripts/k8s.sh status staging` |
+| `scripts/k8s.sh` | Existing-cluster deploy / login / status / manifest validation (`deploy` validates automatically; `login` port-forwards frontend and opens `?demo=1`) | `./scripts/k8s.sh deploy staging`, `./scripts/k8s.sh login staging`, `./scripts/k8s.sh status staging`, `./scripts/k8s.sh validate` |
 
-> **Concurrency notes**: `scripts/test-concurrent.sh` targets `http://127.0.0.1:10000` by default (`FELIX_BASE_URL` overrides this); use `--admin-token` or `ADMIN_TOKEN` outside local demos. `scripts/concurrent-demo.mjs` directly supports `--base`, `--rooms16`, `--rooms12`, `--each`, `--phase-delay`, `--create-concurrency`, `--seed`, `--clean`, `--clean-only`, `--close-after`, `--admin-token`, and `--out`; run `--help` for details.
+> **Concurrency notes**: `scripts/concurrent.sh` targets `http://127.0.0.1:10000` by default (`FELIX_BASE_URL` overrides this); use `--admin-token` or `ADMIN_TOKEN` outside local demos. `scripts/concurrent-demo.mjs` directly supports `--base`, `--rooms16`, `--rooms12`, `--each`, `--phase-delay`, `--create-concurrency`, `--seed`, `--clean`, `--clean-only`, `--close-after`, `--admin-token`, and `--out`; run `--help` for details.
 
 ### Frontend npm Commands
 
@@ -230,7 +218,7 @@ npm test
 npm run build
 ```
 
-Legacy `web/` console (`:5178`, used by `scripts/dev.sh`):
+Legacy `web/` console (`:5178`, no longer started by the demo scripts; run manually):
 
 ```bash
 cd web
@@ -310,7 +298,7 @@ apps/
 ├── killer3-web/  Killer 3.0 frontend (:5176)
 └── ops-web/      Ops Control Plane (:5177)
 
-web/              Legacy Ops/protocol console (:5178, scripts/dev.sh)
+web/              Legacy Ops/protocol console (:5178, manual `npm run dev`)
 scripts/          One-command launch, concurrency demo, load, drills, K8s & ops scripts
 docs/             Manuals, benchmark, SLO, runbook, demo GIFs, architecture & screenshots
 deploy/           Docker / K8s overlays / Prometheus / Grafana / Loki
@@ -419,7 +407,7 @@ TEST_DATABASE_URL='postgres://user:pass@localhost:5432/felix_test?sslmode=disabl
 
 # PG fault drill
 TEST_DATABASE_URL='postgres://user:pass@localhost:5432/felix_test?sslmode=disable' \
-  ./scripts/m3-drill.sh
+  ./scripts/chaos.sh drill
 ```
 
 Frontend quality checks (`web/`, `apps/werewolf-web`, `apps/killer3-web`, `apps/game-portal`, `apps/ops-web`):
@@ -446,8 +434,8 @@ CI (`.github/workflows/ci.yml`) runs on push / PR:
 - **Multi-replica & production**: PG leases + fencing tokens, transparent owner forwarding, stale-owner write rejection, graceful shutdown takeover, `cmd/migrate`, Docker Compose, K8s base/staging/production overlays, HPA/PDB/NetworkPolicy, GHCR release pipeline
 - **AI Agent sidecar**: read-only tool whitelist + JSON schema validation, dry-run drafts, human approvals + stale checks, audit ledger, delegate policy, `delegate` / `ops_agent` / `review_coach` / `commentary`, LLM retry/rate-limit/fallback/cost metrics, 18 deterministic Offline Eval cases
 - **Frontends & UX**: Moonlight Playground (:5180), Werewolf (:5175), Killer 3.0 (:5176), Ops Control Plane (:5177, zh/EN toggle); matchmaking, read-only spectating, AI commentary / script playback, Mock rewarded-ad points, Ops room governance and force-close
-- **Concurrent demo & testing**: `scripts/test-concurrent.sh` + `scripts/concurrent-demo.mjs` run 37 × 16-player + 34 × 12-player concurrently in one command (or per-game, or clean old rooms) and stream results live in Ops
-- **Observability & drills**: `/metrics`, structured logs, optional OTLP tracing, Prometheus rules, Grafana/Loki configs, pprof, `soak.sh`, `backup-restore.sh`, `chaos.sh`, `staging-smoke.sh`, owner failover and Agent approval demo GIFs
+- **Concurrent demo & testing**: `scripts/concurrent.sh` + `scripts/concurrent-demo.mjs` run 37 × 16-player + 34 × 12-player mixed concurrency in one command (~1000 concurrent online; per-game, or clean old rooms) and stream results live in Ops
+- **Observability & drills**: `/metrics`, structured logs, optional OTLP tracing, Prometheus rules, Grafana/Loki configs, pprof, `loadtest.sh`, `backup-restore.sh`, `chaos.sh`, `staging-smoke.sh`, owner failover and Agent approval demo GIFs
 - **Docs**: Chinese README (default), English README, Chinese/English frontend manuals, architecture diagram, frontend screenshots, `docs/benchmark.md`, `docs/slo.md`, `docs/runbook.md`
 
 ---

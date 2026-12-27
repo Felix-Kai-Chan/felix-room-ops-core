@@ -97,7 +97,7 @@ TEST_DATABASE_URL='postgres://...' scripts/chaos.sh suite
 DATABASE_URL='postgres://.../felix_demo?sslmode=disable' scripts/chaos.sh owner-kill
 
 # 检查 Kustomize 渲染与官方 API 对象
-scripts/k8s-validate.sh
+scripts/k8s.sh validate
 
 # staging 冒烟：health + metrics + guest + room + agent dry-run
 BASE='https://felix-staging.example.com' ADMIN_TOKEN='...' scripts/staging-smoke.sh
@@ -107,7 +107,7 @@ BASE='https://felix-staging.example.com' ADMIN_TOKEN='...' scripts/staging-smoke
 
 ```bash
 # WS 连接压测（先 port-forward felix-server 10000）
-ROOMS=10 SEATS=12 DURATION=15s scripts/m6-ws-load.sh
+ROOMS=10 SEATS=12 DURATION=15s scripts/loadtest.sh ws
 
 # AI 实时解说 run（只读）
 curl -X POST "$BASE/api/v1/rooms/$ROOM/agent/runs" \

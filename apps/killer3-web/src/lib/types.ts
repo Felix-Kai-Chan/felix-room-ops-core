@@ -309,6 +309,7 @@ export interface MatchResponse {
 export interface RewardConfig {
   duration_seconds: number
   points: number
+  identity_cost: number
   mock_enabled: boolean
   sequence: string[]
 }
@@ -317,4 +318,11 @@ export interface Wallet {
   player_id: string
   points: number
   updated_at: string
+}
+
+export interface IdentityRedeemResponse {
+  wallet: Wallet
+  rule_set: string
+  role: string
+  cost: number
 }

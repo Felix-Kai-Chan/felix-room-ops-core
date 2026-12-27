@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 
 import * as api from '@/lib/api'
 import { APP_CONFIG } from '@/lib/config'
+import { ensurePlayerGuest } from '@/lib/player'
 import type { Guest, MatchResponse } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -75,7 +76,7 @@ export function MatchmakingDialog({ open, onClose, onMatched }: MatchmakingDialo
   async function start() {
     setBusy(true)
     try {
-      const me = await api.issueGuest()
+      const me = await ensurePlayerGuest()
       setGuest(me)
       if (fillDemo) {
         for (let i = 1; i < seats; i++) {

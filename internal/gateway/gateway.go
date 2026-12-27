@@ -166,6 +166,7 @@ func (g *Gateway) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/rooms/{roomID}/spectate", g.handleSpectate)
 	mux.HandleFunc("GET /api/v1/ads/rewarded/config", g.handleRewardConfig)
 	mux.HandleFunc("GET /api/v1/me/wallet", g.handleWallet)
+	mux.HandleFunc("POST /api/v1/me/identity/redeem", g.handleRedeemIdentity)
 	mux.HandleFunc("POST /api/v1/ads/rewarded/mock-ssv", g.handleMockSSV)
 	mux.HandleFunc("POST /api/v1/rooms", g.handleCreateRoom)
 	mux.HandleFunc("GET /api/v1/rooms", g.handleListRooms)
@@ -385,6 +386,20 @@ func (g *Gateway) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 	if key := strings.TrimSpace(r.Header.Get("Idempotency-Key")); key != "" {
 		req.IdempotencyKey = key
 	}
+	redeemed := ""
+	if req.Hints == nil {
+		req.Hints = map[string]engine.PlayerHint{}
+	}
+	if hint, ok := req.Hints[playerID]; !ok || hint.PityRole == "" {
+		if role, ok := g.rewards.PendingIdentity(playerID, req.RuleSet); ok {
+			hint.PityRole = engine.Role(role)
+			req.Hints[playerID] = hint
+			redeemed = role
+			if encoded, merr := json.Marshal(req); merr == nil {
+				data = encoded
+			}
+		}
+	}
 	info, err := g.backend.CreateRoom(r.Context(), req)
 	if err != nil {
 		var remote *lobby.RemoteRoomError
@@ -395,6 +410,9 @@ func (g *Gateway) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 		}
 		writeErr(w, err)
 		return
+	}
+	if redeemed != "" {
+		g.rewards.ClearIdentity(playerID, req.RuleSet)
 	}
 	writeJSON(w, http.StatusCreated, info)
 }

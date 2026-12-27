@@ -1,7 +1,28 @@
 import { useState } from 'react'
-import { BookOpen, Crown, Dices, DoorOpen, Eye, Home, LogIn, Moon, Sparkles, Users } from 'lucide-react'
+import { BookOpen, Coins, Crown, Dices, DoorOpen, Eye, Home, LogIn, Moon, Sparkles, Users } from 'lucide-react'
+import { IdentityRedeemDialog } from '@/components/IdentityRedeemDialog'
 import { APP_CONFIG } from '@/lib/config'
+import { ROLES } from '@/lib/werewolf'
 import { cn } from '@/lib/utils'
+
+const REDEEM_KEY = 'felix.werewolf.redeemed-role.v1'
+
+function loadRedeemedRole(): string | null {
+  try {
+    return localStorage.getItem(REDEEM_KEY)
+  } catch {
+    return null
+  }
+}
+
+function saveRedeemedRole(role: string | null) {
+  try {
+    if (role) localStorage.setItem(REDEEM_KEY, role)
+    else localStorage.removeItem(REDEEM_KEY)
+  } catch {
+    // Storage may be unavailable; the in-memory state still works.
+  }
+}
 
 interface LandingProps {
   busy: boolean
@@ -14,6 +35,28 @@ interface LandingProps {
 export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: LandingProps) {
   const [seats, setSeats] = useState(12)
   const [roomId, setRoomId] = useState('')
+  const [redeemOpen, setRedeemOpen] = useState(false)
+  const [redeemedRole, setRedeemedRole] = useState<string | null>(() => loadRedeemedRole())
+
+  function clearRedeemedRole() {
+    saveRedeemedRole(null)
+    setRedeemedRole(null)
+  }
+
+  function handleCreate() {
+    clearRedeemedRole()
+    onCreate(seats)
+  }
+
+  function handleMatch() {
+    clearRedeemedRole()
+    onMatch()
+  }
+
+  function handleDemo() {
+    clearRedeemedRole()
+    onDemo()
+  }
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 py-8">
       <header className="flex items-center justify-between">
@@ -47,13 +90,17 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
             这是专属于《狼人杀》的玩家桌——从入席到终局，只讲一个故事。
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <button type="button" disabled={busy} onClick={() => onCreate(seats)} className="inline-flex items-center gap-2 rounded-md border border-gold-deep/60 bg-gold-deep px-5 py-3 text-sm tracking-wide text-ivory shadow-[0_12px_24px_-14px_rgba(184,134,11,.8)] hover:bg-gold-deep/90 disabled:opacity-60">
+            <button type="button" disabled={busy} onClick={handleCreate} className="inline-flex items-center gap-2 rounded-md border border-gold-deep/60 bg-gold-deep px-5 py-3 text-sm tracking-wide text-ivory shadow-[0_12px_24px_-14px_rgba(184,134,11,.8)] hover:bg-gold-deep/90 disabled:opacity-60">
               <DoorOpen className="h-4 w-4" /> {busy ? '布置牌桌…' : `创建 ${seats} 人房间`}
             </button>
-            <button type="button" disabled={busy} onClick={onMatch} className="inline-flex items-center gap-2 rounded-md border border-gold/60 bg-ivory/70 px-5 py-3 text-sm tracking-wide text-ink hover:bg-ivory disabled:opacity-60">
+            <button type="button" disabled={busy} onClick={handleMatch} className="inline-flex items-center gap-2 rounded-md border border-gold/60 bg-ivory/70 px-5 py-3 text-sm tracking-wide text-ink hover:bg-ivory disabled:opacity-60">
               <Dices className="h-4 w-4 text-gold-deep" /> 匹配队列
             </button>
-            <button type="button" disabled={busy} onClick={onDemo} className="inline-flex items-center gap-2 rounded-md border border-inkblue/35 bg-inkblue/5 px-4 py-3 text-sm text-inkblue hover:bg-inkblue/10 disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => setRedeemOpen(true)} className="inline-flex items-center gap-2 rounded-md border border-gold-deep/45 bg-gold/10 px-4 py-3 text-sm text-gold-deep hover:bg-gold/20 disabled:opacity-50">
+              <Coins className="h-4 w-4" /> 积分兑换身份
+              {redeemedRole && <span className="rounded-full border border-gold-deep/40 bg-ivory/80 px-2 py-0.5 font-code text-[10px]">{ROLES[redeemedRole]?.label ?? redeemedRole}</span>}
+            </button>
+            <button type="button" disabled={busy} onClick={handleDemo} className="inline-flex items-center gap-2 rounded-md border border-inkblue/35 bg-inkblue/5 px-4 py-3 text-sm text-inkblue hover:bg-inkblue/10 disabled:opacity-50">
               <LogIn className="h-4 w-4" /> 演示模式
             </button>
           </div>
@@ -74,11 +121,11 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
               <span className="font-code text-[9px] tracking-[.2em] text-mutedink">THE PARLOR</span>
             </div>
             <div className="mt-5 space-y-3">
-              <button type="button" onClick={() => onCreate(seats)} disabled={busy} className="flex w-full items-center gap-3 rounded-xl border border-gold/35 bg-ivory/65 px-4 py-3 text-left hover:border-gold-deep/60 disabled:opacity-50">
+              <button type="button" onClick={handleCreate} disabled={busy} className="flex w-full items-center gap-3 rounded-xl border border-gold/35 bg-ivory/65 px-4 py-3 text-left hover:border-gold-deep/60 disabled:opacity-50">
                 <span className="flex h-9 w-9 items-center justify-center rounded-full border border-gold/40 text-gold-deep"><Users className="h-4 w-4" /></span>
                 <span><span className="block font-display text-sm">开一间新牌桌</span><span className="block text-[10px] text-mutedink">{seats} 个座位 · 本地自动补齐游客</span></span>
               </button>
-              <button type="button" onClick={onMatch} className="flex w-full items-center gap-3 rounded-xl border border-gold/35 bg-ivory/65 px-4 py-3 text-left hover:border-gold-deep/60">
+              <button type="button" onClick={handleMatch} className="flex w-full items-center gap-3 rounded-xl border border-gold/35 bg-ivory/65 px-4 py-3 text-left hover:border-gold-deep/60">
                 <span className="flex h-9 w-9 items-center justify-center rounded-full border border-gold/40 text-gold-deep"><Dices className="h-4 w-4" /></span>
                 <span><span className="block font-display text-sm">加入匹配队列</span><span className="block text-[10px] text-mutedink">满员自动开局 · 专属牌桌</span></span>
               </button>
@@ -101,6 +148,15 @@ export function Landing({ busy, onCreate, onMatch, onDemo, onSpectate }: Landing
       <footer className="border-t border-gold/30 pt-4 text-center font-code text-[9px] tracking-[.16em] text-mutedink/70">
         NOCTURNE MANOR · WEREWOLF PLAYER CLIENT
       </footer>
+
+      <IdentityRedeemDialog
+        open={redeemOpen}
+        onClose={() => setRedeemOpen(false)}
+        onRedeemed={(role) => {
+          saveRedeemedRole(role)
+          setRedeemedRole(role)
+        }}
+      />
     </div>
   )
 }
