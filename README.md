@@ -1,31 +1,40 @@
+<div align="center">
+
 # felix-room-ops-core
 
-**中文** | [English](README.en.md)
+**实时多人推理游戏平台 × AI Agent 旁路层**
 
-棋牌 / 休闲游戏平台 + AI Agent 旁路层的单仓库项目：一个可水平扩展的多房间实时游戏后端（狼人杀、杀手 3.0），三个独立玩家/运维前端，以及支持工具白名单、dry-run 草案、人工审批、审计与降级的 Ops Control Plane。
+可水平扩展的多房间游戏后端（狼人杀 / 杀手 3.0）、四个独立前端，以及带工具白名单、dry-run 草案、人工审批、审计与降级的 Ops Control Plane。
 
-- 玩家端：月光游戏厅（总入口）· 狼人杀 · 杀手 3.0
-- 运维端：Ops Control Plane（实时监控、房间治理、Agent 运行、审批、评测与护栏）
-- 后端：Go 单写者房间 Actor + 可插拔 RuleSet + 事件流 / checkpoint + 内存 / PostgreSQL Store + 多副本租约与 fencing
-- 文档：[详细前端使用说明书（中文）](docs/manual/zh/frontends.md) · [Frontend Manual (English)](docs/manual/en/frontends.md)
+[![CI](https://github.com/Felix-Kai-Chan/felix-room-ops-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Felix-Kai-Chan/felix-room-ops-core/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Node](https://img.shields.io/badge/Node-22-5FA04E?logo=nodedotjs&logoColor=white)](.github/workflows/ci.yml)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)](docker-compose.yml)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](apps/game-portal/package.json)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](apps/game-portal/package.json)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
+
+**中文** · [English](README.en.md)
+
+</div>
 
 ---
 
-## 目录
+## 导航
 
-- [系统架构](#系统架构)
-- [前端与截图](#前端与截图)
-- [快速开始](#快速开始)
-- [脚本总览](#脚本总览)
-- [前端使用说明书](#前端使用说明书)
-- [游戏规则摘要](#游戏规则摘要)
-- [项目结构](#项目结构)
-- [HTTP / WebSocket API 摘要](#http--websocket-api-摘要)
-- [Agent API 与配置](#agent-api-与配置)
-- [环境变量](#环境变量)
-- [测试与质量](#测试与质量)
-- [当前进度](#当前进度)
-- [相关文档](#相关文档)
+[项目亮点](#项目亮点) · [系统架构](#系统架构) · [前端与截图](#前端与截图) · [快速开始](#快速开始) · [脚本总览](#脚本总览) · [前端使用说明书](#前端使用说明书) · [游戏规则摘要](#游戏规则摘要) · [项目结构](#项目结构) · [API 摘要](#http--websocket-api-摘要) · [Agent API](#agent-api-与配置) · [环境变量](#环境变量) · [测试与质量](#测试与质量) · [当前进度](#当前进度) · [相关文档](#相关文档)
+
+---
+
+## 项目亮点
+
+| 模块 | 你得到什么 |
+|---|---|
+| 🎮 **玩家端** | 月光游戏厅（总入口）· 狼人杀 · 杀手 3.0，全部支持一键演示、匹配队列、观战与 AI 解说 |
+| 🛠 **运维端** | Ops Control Plane：实时监控、房间治理、Agent 运行、审批队列、评测与护栏，中英文实时切换 |
+| ⚙️ **后端** | Go 单写者房间 Actor + 可插拔 RuleSet + 事件流 / checkpoint + 内存 / PostgreSQL Store + 多副本租约与 fencing |
+| 🤖 **AI Agent 旁路层** | `delegate` / `ops_agent` / `review_coach` / `commentary`；只读工具白名单、dry-run、人工审批 + stale 校验、审计、LLM 失败降级到 rule planner |
+| 📚 **文档** | [中文前端使用说明书](docs/manual/zh/frontends.md) · [English Frontend Manual](docs/manual/en/frontends.md) · 架构图 · 全套界面截图 |
 
 ---
 
@@ -33,12 +42,14 @@
 
 ![系统架构图](docs/assets/system-architecture.svg)
 
-- **前端层**：总入口 `:5180`、狼人杀 `:5175`、杀手 3.0 `:5176`、Ops `:5177`
-- **接入层**：REST `/api/v1/*` + WebSocket `/api/v1/rooms/{id}/ws`，游客 HMAC token、动作幂等、按玩家限流、owner 透明转发
-- **房间层**：单写者 Actor、有界 Inbox、FSM、事件日志（`seq` / checkpoint / `after` 补发）、panic 隔离
-- **规则层**：狼人杀预女猎白（12 / 16 人）、杀手 3.0（9 / 12 / 16 人）
-- **Agent 旁路层**：`delegate` / `ops_agent` / `review_coach` / `commentary`，只读工具白名单、dry-run 草案、审批 + stale 校验、审计、LLM 失败降级到 rule planner
-- **存储与可观测**：内存 Store（本地演示）或 PostgreSQL（房间、事件、快照、租约/fencing、幂等键、限流桶、Agent 数据）；`/metrics`、结构化日志、OTLP tracing、Prometheus/Grafana/Loki、pprof、备份恢复
+| 层级 | 关键能力 |
+|---|---|
+| **前端层** | 总入口 `:5180`、狼人杀 `:5175`、杀手 3.0 `:5176`、Ops `:5177` |
+| **接入层** | REST `/api/v1/*` + WebSocket `/api/v1/rooms/{id}/ws`；游客 HMAC token、动作幂等、按玩家限流、owner 透明转发 |
+| **房间层** | 单写者 Actor、有界 Inbox、FSM、事件日志（`seq` / checkpoint / `after` 补发）、panic 隔离 |
+| **规则层** | 狼人杀预女猎白（12 / 16 人）、杀手 3.0（9 / 12 / 16 人） |
+| **Agent 旁路层** | `delegate` / `ops_agent` / `review_coach` / `commentary`；只读工具白名单、dry-run 草案、审批 + stale 校验、审计、LLM 失败降级到 rule planner |
+| **存储与可观测** | 内存 Store（本地演示）或 PostgreSQL（房间、事件、快照、租约/fencing、幂等键、限流桶、Agent 数据）；`/metrics`、结构化日志、OTLP tracing、Prometheus/Grafana/Loki、pprof、备份恢复 |
 
 ---
 
@@ -53,17 +64,18 @@
 
 ### 月光游戏厅 · 总入口
 
-![月光游戏厅总入口](docs/assets/screenshots/portal.png)
+<p align="center">
+  <img src="docs/assets/screenshots/portal.png" alt="月光游戏厅总入口" width="820" />
+</p>
 
-- 选择狼人杀或杀手 3.0
-- 每张牌桌提供「进入牌桌」「一键演示」「邀请朋友」
+- 选择狼人杀或杀手 3.0，两张牌桌都提供「进入牌桌」「一键演示」「邀请朋友」
 - 无需注册，演示模式自动创建本地游客
 
 ### 狼人杀
 
-![狼人杀入口页](docs/assets/screenshots/werewolf-landing.png)
-
-![狼人杀牌桌与演示模式](docs/assets/screenshots/werewolf-game.png)
+| 入口页 | 牌桌与演示模式 |
+|---|---|
+| ![狼人杀入口页](docs/assets/screenshots/werewolf-landing.png) | ![狼人杀牌桌与演示模式](docs/assets/screenshots/werewolf-game.png) |
 
 - 羊皮纸暖色牌桌；6 / 9 / 12 / 16 人选择，标准 12 / 16 人「预女猎白」
 - 支持创建房间、匹配队列、输入房间 ID 观战、`?demo=1` 一键演示
@@ -72,9 +84,9 @@
 
 ### 杀手 3.0
 
-![杀手 3.0 入口页](docs/assets/screenshots/killer3-landing.png)
-
-![杀手 3.0 牌桌与演示模式](docs/assets/screenshots/killer3-game.png)
+| 入口页 | 牌桌与演示模式 |
+|---|---|
+| ![杀手 3.0 入口页](docs/assets/screenshots/killer3-landing.png) | ![杀手 3.0 牌桌与演示模式](docs/assets/screenshots/killer3-game.png) |
 
 - 复古警匪档案风；6 / 9 / 12 / 16 人选择，标准预设 9 / 12 / 16 人
 - 杀手、警察、医生、狙击手、平民；支持匹配队列、房间号旁听、`?demo=1` 演示
@@ -83,11 +95,13 @@
 
 ### Ops Control Plane
 
-![Ops 总览（中文）](docs/assets/screenshots/ops-overview-zh.png)
+| 总览（中文） | Overview（English） |
+|---|---|
+| ![Ops 总览（中文）](docs/assets/screenshots/ops-overview-zh.png) | ![Ops Overview（English）](docs/assets/screenshots/ops-overview-en.png) |
 
-![Ops Overview（English）](docs/assets/screenshots/ops-overview-en.png)
-
-![Ops 房间页](docs/assets/screenshots/ops-rooms.png)
+<p align="center">
+  <img src="docs/assets/screenshots/ops-rooms.png" alt="Ops 房间页" width="820" />
+</p>
 
 - **总览**：活跃房间、WS 连接、事件/秒、存活玩家、待审批草案、Agent 运行；实时吞吐、Agent 来源分布、房间与节点矩阵、活跃告警、实时事件流、最近运行
 - **房间**：搜索、刷新、`X-Admin-Token`、创建 Ops 演示房、进入房间、强制关闭房间
@@ -115,9 +129,11 @@
 ./scripts/demo.sh ops        # 只启动 Ops
 ```
 
-- `OPEN=0 ./scripts/demo.sh all` 不自动打开浏览器
-- `API_PORT` / `PORTAL_PORT` / `WEREWOLF_PORT` / `KILLER3_PORT` / `OPS_PORT` 可覆盖端口
-- 本地演示后端为内存 Store，重启后端即清空房间；日志在 `/tmp/felix-demo-*.log`
+> `OPEN=0 ./scripts/demo.sh all` 不自动打开浏览器。
+>
+> `API_PORT` / `PORTAL_PORT` / `WEREWOLF_PORT` / `KILLER3_PORT` / `OPS_PORT` 可覆盖端口。
+>
+> 本地演示后端为内存 Store，重启后端即清空房间；日志在 `/tmp/felix-demo-*.log`。
 
 ### 方式 B：一键并发演示（16 人 37 局 + 12 人 34 局）
 
@@ -196,7 +212,7 @@ docker compose --profile test run --rm store-test
 | `scripts/k8s-local.sh` | 本地 kind 一键部署：创建集群、构建镜像、加载 Postgres 与应用镜像、创建 Secret、部署 staging overlay | `./scripts/k8s-local.sh`（需 `docker`、`kubectl`、`kind`、`go`、`npm`） |
 | `scripts/k8s.sh` | 已有集群的部署 / 登录 / 查看状态（port-forward 前端并打开 `?demo=1`） | `./scripts/k8s.sh deploy staging`、`./scripts/k8s.sh login staging`、`./scripts/k8s.sh status staging` |
 
-> 说明：`scripts/test-concurrent.sh` 默认操作本地 `http://127.0.0.1:10000`，可用 `FELIX_BASE_URL` 覆盖；`--admin-token` 或 `ADMIN_TOKEN` 用于非本地环境。`scripts/concurrent-demo.mjs` 直接支持 `--base`、`--rooms16`、`--rooms12`、`--each`、`--phase-delay`、`--create-concurrency`、`--seed`、`--clean`、`--clean-only`、`--close-after`、`--admin-token`、`--out`，执行 `--help` 可查看全部选项。
+> **并发脚本补充**：`scripts/test-concurrent.sh` 默认操作本地 `http://127.0.0.1:10000`，可用 `FELIX_BASE_URL` 覆盖；`--admin-token` 或 `ADMIN_TOKEN` 用于非本地环境。`scripts/concurrent-demo.mjs` 直接支持 `--base`、`--rooms16`、`--rooms12`、`--each`、`--phase-delay`、`--create-concurrency`、`--seed`、`--clean`、`--clean-only`、`--close-after`、`--admin-token`、`--out`，执行 `--help` 可查看全部选项。
 
 ### 前端 npm 命令
 
@@ -208,6 +224,9 @@ cd apps/ops-web     && npm run dev      # :5177
 cd apps/game-portal && npm run dev      # :5180
 
 # 质量检查（各前端均有类型检查/构建/测试脚本，按 package.json 为准）
+npm ci
+npm run typecheck
+npm test
 npm run build
 ```
 
@@ -389,6 +408,7 @@ AGENT_RUN_TTL='10m'
 ## 测试与质量
 
 ```bash
+# 后端静态检查与测试
 go vet ./...
 go test ./... -race -count=1
 
@@ -404,7 +424,20 @@ TEST_DATABASE_URL='postgres://user:pass@localhost:5432/felix_test?sslmode=disabl
   ./scripts/m3-drill.sh
 ```
 
-CI（`.github/workflows/ci.yml`）在 push / PR 时执行 `gofmt` 校验、`go vet`、带 PostgreSQL 18 service 的 `go test ./... -race -count=1`、`go build`、`docker compose config` 校验与镜像构建。
+前端质量检查（`web/`、`apps/werewolf-web`、`apps/killer3-web`、`apps/game-portal`、`apps/ops-web`）：
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npm run build
+```
+
+CI（`.github/workflows/ci.yml`）在 push / PR 时执行：
+
+- **test**：`gofmt` 校验、`go vet`、带 PostgreSQL 18 service 的 `go test ./... -race -count=1`、Agent 离线评估、`go build`
+- **web / werewolf-web / killer3-web / game-portal**：各自的 `npm ci`、typecheck、单测与构建
+- **docker**：`docker compose config` 校验与全部镜像构建
 
 ---
 
@@ -423,14 +456,21 @@ CI（`.github/workflows/ci.yml`）在 push / PR 时执行 `gofmt` 校验、`go v
 
 ## 相关文档
 
-- [中文前端使用说明书](docs/manual/zh/frontends.md) · [English Frontend Manual](docs/manual/en/frontends.md)
-- [压测基线与容量说明](docs/benchmark.md)
-- [SLO](docs/slo.md)
-- [运维 Runbook](docs/runbook.md)
-- [Owner 切换演示](docs/demo/owner-failover.gif) · [Agent 审批演示](docs/demo/agent-approval.gif)
-- [Kubernetes 部署说明](deploy/k8s/README.md)
-- [English README](README.en.md)
+| 文档 | 说明 |
+|---|---|
+| [中文前端使用说明书](docs/manual/zh/frontends.md) · [English Frontend Manual](docs/manual/en/frontends.md) | 页面元素、按钮流程、权限与排查 |
+| [压测基线与容量说明](docs/benchmark.md) | 性能基线与容量评估 |
+| [SLO](docs/slo.md) | 服务目标与错误预算 |
+| [运维 Runbook](docs/runbook.md) | 部署、排障与应急流程 |
+| [Kubernetes 部署说明](deploy/k8s/README.md) | base / staging / production overlays |
+| [English README](README.en.md) | English version |
+
+演示动图：[Owner 切换演示](docs/demo/owner-failover.gif) · [Agent 审批演示](docs/demo/agent-approval.gif)
 
 ---
 
-**中文** | [English](README.en.md)
+<div align="center">
+
+**中文** · [English](README.en.md)
+
+</div>

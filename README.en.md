@@ -1,31 +1,40 @@
+<div align="center">
+
 # felix-room-ops-core
 
-[中文](README.md) | **English**
+**Real-time multiplayer social-deduction game platform × AI Agent sidecar**
 
-A monorepo for a real-time multiplayer party-game platform plus an AI Agent sidecar: a horizontally scalable multi-room game backend (Werewolf and Killer 3.0), three standalone player/ops frontends, and an Ops Control Plane with tool whitelists, dry-run drafts, human approvals, audit trails, and LLM fallback.
+A horizontally scalable multi-room game backend (Werewolf and Killer 3.0), four standalone frontends, and an Ops Control Plane with tool whitelists, dry-run drafts, human approvals, audit trails, and LLM fallback.
 
-- Player frontends: Moonlight Playground (portal) · Werewolf · Killer 3.0
-- Operations frontend: Ops Control Plane (live monitoring, room governance, Agent Runs, approvals, eval & guardrails)
-- Backend: Go single-writer room actors + pluggable RuleSets + event log/checkpoints + in-memory/PostgreSQL Store + multi-replica leases and fencing
-- Docs: [Frontend Manual (English)](docs/manual/en/frontends.md) · [中文使用说明书](docs/manual/zh/frontends.md)
+[![CI](https://github.com/Felix-Kai-Chan/felix-room-ops-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Felix-Kai-Chan/felix-room-ops-core/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Node](https://img.shields.io/badge/Node-22-5FA04E?logo=nodedotjs&logoColor=white)](.github/workflows/ci.yml)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)](docker-compose.yml)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](apps/game-portal/package.json)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](apps/game-portal/package.json)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
+
+[中文](README.md) · **English**
+
+</div>
 
 ---
 
-## Contents
+## Navigation
 
-- [System Architecture](#system-architecture)
-- [Frontends and Screenshots](#frontends-and-screenshots)
-- [Quick Start](#quick-start)
-- [Script Reference](#script-reference)
-- [Frontend Manuals](#frontend-manuals)
-- [Game Rules Summary](#game-rules-summary)
-- [Project Layout](#project-layout)
-- [HTTP / WebSocket API Summary](#http--websocket-api-summary)
-- [Agent API and Configuration](#agent-api-and-configuration)
-- [Environment Variables](#environment-variables)
-- [Testing and Quality](#testing-and-quality)
-- [Current Status](#current-status)
-- [Related Documentation](#related-documentation)
+[Highlights](#highlights) · [System Architecture](#system-architecture) · [Frontends and Screenshots](#frontends-and-screenshots) · [Quick Start](#quick-start) · [Script Reference](#script-reference) · [Frontend Manuals](#frontend-manuals) · [Game Rules Summary](#game-rules-summary) · [Project Layout](#project-layout) · [API Summary](#http--websocket-api-summary) · [Agent API](#agent-api-and-configuration) · [Environment Variables](#environment-variables) · [Testing and Quality](#testing-and-quality) · [Current Status](#current-status) · [Related Documentation](#related-documentation)
+
+---
+
+## Highlights
+
+| Module | What you get |
+|---|---|
+| 🎮 **Player frontends** | Moonlight Playground (portal) · Werewolf · Killer 3.0, all with one-click demos, matchmaking, spectating, and AI commentary |
+| 🛠 **Ops frontend** | Ops Control Plane: live monitoring, room governance, Agent Runs, approval queue, eval & guardrails, live zh/EN switch |
+| ⚙️ **Backend** | Go single-writer room actors + pluggable RuleSets + event log/checkpoints + in-memory/PostgreSQL Store + multi-replica leases and fencing |
+| 🤖 **AI Agent sidecar** | `delegate` / `ops_agent` / `review_coach` / `commentary`; read-only tool whitelist, dry-run drafts, human approval + stale checks, audit, LLM fallback to rule planner |
+| 📚 **Docs** | [Frontend Manual (English)](docs/manual/en/frontends.md) · [中文使用说明书](docs/manual/zh/frontends.md) · architecture diagram · full UI screenshots |
 
 ---
 
@@ -33,12 +42,14 @@ A monorepo for a real-time multiplayer party-game platform plus an AI Agent side
 
 ![System architecture](docs/assets/system-architecture.svg)
 
-- **Frontends**: Portal `:5180`, Werewolf `:5175`, Killer 3.0 `:5176`, Ops `:5177`
-- **Gateway**: REST `/api/v1/*` + WebSocket `/api/v1/rooms/{id}/ws`, guest HMAC auth, action idempotency, per-player rate limits, transparent owner forwarding
-- **Room layer**: single-writer actor, bounded inbox, FSM, event log (`seq` / checkpoint / `after` backfill), panic isolation
-- **Rulesets**: Werewolf Seer/Witch/Hunter/Idiot (12 / 16 players), Killer 3.0 (9 / 12 / 16 players)
-- **Agent sidecar**: `delegate` / `ops_agent` / `review_coach` / `commentary`, read-only tool whitelist, dry-run drafts, approval + stale validation, audit, LLM fallback to rule planner
-- **Storage & observability**: in-memory Store (local demo) or PostgreSQL (rooms, events, checkpoints, leases/fencing, idempotency keys, rate-limit buckets, Agent data); `/metrics`, structured logs, OTLP tracing, Prometheus/Grafana/Loki, pprof, backup/restore
+| Layer | Key capabilities |
+|---|---|
+| **Frontends** | Portal `:5180`, Werewolf `:5175`, Killer 3.0 `:5176`, Ops `:5177` |
+| **Gateway** | REST `/api/v1/*` + WebSocket `/api/v1/rooms/{id}/ws`; guest HMAC auth, action idempotency, per-player rate limits, transparent owner forwarding |
+| **Room layer** | Single-writer actor, bounded inbox, FSM, event log (`seq` / checkpoint / `after` backfill), panic isolation |
+| **Rulesets** | Werewolf Seer/Witch/Hunter/Idiot (12 / 16 players), Killer 3.0 (9 / 12 / 16 players) |
+| **Agent sidecar** | `delegate` / `ops_agent` / `review_coach` / `commentary`; read-only tool whitelist, dry-run drafts, approval + stale validation, audit, LLM fallback to rule planner |
+| **Storage & observability** | In-memory Store (local demo) or PostgreSQL (rooms, events, checkpoints, leases/fencing, idempotency keys, rate-limit buckets, Agent data); `/metrics`, structured logs, OTLP tracing, Prometheus/Grafana/Loki, pprof, backup/restore |
 
 ---
 
@@ -53,17 +64,18 @@ A monorepo for a real-time multiplayer party-game platform plus an AI Agent side
 
 ### Moonlight Playground (Portal)
 
-![Moonlight Playground portal](docs/assets/screenshots/portal.png)
+<p align="center">
+  <img src="docs/assets/screenshots/portal.png" alt="Moonlight Playground portal" width="820" />
+</p>
 
-- Choose Werewolf or Killer 3.0
-- Each table card offers **Enter table**, **One-click demo**, and **Invite friends**
+- Choose Werewolf or Killer 3.0; both tables offer **Enter table**, **One-click demo**, and **Invite friends**
 - No registration; demo mode auto-creates local guests
 
 ### Werewolf
 
-![Werewolf landing page](docs/assets/screenshots/werewolf-landing.png)
-
-![Werewolf table in demo mode](docs/assets/screenshots/werewolf-game.png)
+| Landing page | Table in demo mode |
+|---|---|
+| ![Werewolf landing page](docs/assets/screenshots/werewolf-landing.png) | ![Werewolf table in demo mode](docs/assets/screenshots/werewolf-game.png) |
 
 - Warm parchment table; 6 / 9 / 12 / 16 seats, standard 12 / 16-player Seer/Witch/Hunter/Idiot board
 - Create room, matchmaking queue, spectate by room ID, one-click demo via `?demo=1`
@@ -72,22 +84,24 @@ A monorepo for a real-time multiplayer party-game platform plus an AI Agent side
 
 ### Killer 3.0
 
-![Killer 3.0 landing page](docs/assets/screenshots/killer3-landing.png)
-
-![Killer 3.0 table in demo mode](docs/assets/screenshots/killer3-game.png)
+| Landing page | Table in demo mode |
+|---|---|
+| ![Killer 3.0 landing page](docs/assets/screenshots/killer3-landing.png) | ![Killer 3.0 table in demo mode](docs/assets/screenshots/killer3-game.png) |
 
 - Retro case-file style; 6 / 9 / 12 / 16 seats, standard presets 9 / 12 / 16
 - Killer, Police, Doctor, Sniper, Civilian; matchmaking queue, listen-in by case number, `?demo=1` demo
-- Phase timeline `NIGHT → ANNOUNCE → SPEECH → VOTE → VERDICT`, script playback, all speech/commentary, last words and case-closed screen
+- Phase timeline `NIGHT → ANNOUNCE → SPEECH → VOTE → VERDICT`, plus script playback, all speech/commentary, last words and case-closed screen
 - Full rules: doctor empty shots/heal, sniper pierce, tie PK, three win modes
 
 ### Ops Control Plane
 
-![Ops overview (Chinese)](docs/assets/screenshots/ops-overview-zh.png)
+| Overview (Chinese) | Overview (English) |
+|---|---|
+| ![Ops overview (Chinese)](docs/assets/screenshots/ops-overview-zh.png) | ![Ops Overview (English)](docs/assets/screenshots/ops-overview-en.png) |
 
-![Ops Overview (English)](docs/assets/screenshots/ops-overview-en.png)
-
-![Ops Rooms page](docs/assets/screenshots/ops-rooms.png)
+<p align="center">
+  <img src="docs/assets/screenshots/ops-rooms.png" alt="Ops Rooms page" width="820" />
+</p>
 
 - **Overview**: active rooms, WS connections, events/sec, alive players, pending drafts, Agent runs; live throughput, Agent source distribution, room & node matrix, active alerts, live event stream, recent runs
 - **Rooms**: search, refresh, `X-Admin-Token`, create Ops demo room, enter room, force close room
@@ -115,9 +129,11 @@ A monorepo for a real-time multiplayer party-game platform plus an AI Agent side
 ./scripts/demo.sh ops        # Ops only
 ```
 
-- `OPEN=0 ./scripts/demo.sh all` skips opening the browser
-- Override ports with `API_PORT`, `PORTAL_PORT`, `WEREWOLF_PORT`, `KILLER3_PORT`, `OPS_PORT`
-- The demo backend uses an in-memory Store; restarting clears rooms. Logs: `/tmp/felix-demo-*.log`
+> `OPEN=0 ./scripts/demo.sh all` skips opening the browser.
+>
+> Override ports with `API_PORT`, `PORTAL_PORT`, `WEREWOLF_PORT`, `KILLER3_PORT`, `OPS_PORT`.
+>
+> The demo backend uses an in-memory Store; restarting clears rooms. Logs: `/tmp/felix-demo-*.log`.
 
 ### Option B: One-command Concurrent Demo (37 × 16-player + 34 × 12-player)
 
@@ -196,7 +212,7 @@ All scripts live in `scripts/` and are executable unless noted.
 | `scripts/k8s-local.sh` | One-command local kind deployment: cluster, images, Postgres, secret, staging overlay | `./scripts/k8s-local.sh` (requires `docker`, `kubectl`, `kind`, `go`, `npm`) |
 | `scripts/k8s.sh` | Existing-cluster deploy / login / status (port-forward frontend and open `?demo=1`) | `./scripts/k8s.sh deploy staging`, `./scripts/k8s.sh login staging`, `./scripts/k8s.sh status staging` |
 
-> `scripts/test-concurrent.sh` targets `http://127.0.0.1:10000` by default (`FELIX_BASE_URL` overrides this); use `--admin-token` or `ADMIN_TOKEN` outside local demos. `scripts/concurrent-demo.mjs` directly supports `--base`, `--rooms16`, `--rooms12`, `--each`, `--phase-delay`, `--create-concurrency`, `--seed`, `--clean`, `--clean-only`, `--close-after`, `--admin-token`, and `--out`; run `--help` for details.
+> **Concurrency notes**: `scripts/test-concurrent.sh` targets `http://127.0.0.1:10000` by default (`FELIX_BASE_URL` overrides this); use `--admin-token` or `ADMIN_TOKEN` outside local demos. `scripts/concurrent-demo.mjs` directly supports `--base`, `--rooms16`, `--rooms12`, `--each`, `--phase-delay`, `--create-concurrency`, `--seed`, `--clean`, `--clean-only`, `--close-after`, `--admin-token`, and `--out`; run `--help` for details.
 
 ### Frontend npm Commands
 
@@ -208,6 +224,9 @@ cd apps/ops-web     && npm run dev      # :5177
 cd apps/game-portal && npm run dev      # :5180
 
 # Quality checks (see each package.json for exact scripts)
+npm ci
+npm run typecheck
+npm test
 npm run build
 ```
 
@@ -387,6 +406,7 @@ AGENT_RUN_TTL='10m'
 ## Testing and Quality
 
 ```bash
+# Backend static checks and tests
 go vet ./...
 go test ./... -race -count=1
 
@@ -402,7 +422,20 @@ TEST_DATABASE_URL='postgres://user:pass@localhost:5432/felix_test?sslmode=disabl
   ./scripts/m3-drill.sh
 ```
 
-CI (`.github/workflows/ci.yml`) runs `gofmt` checks, `go vet`, `go test ./... -race -count=1` against a PostgreSQL 18 service, `go build`, `docker compose config` validation, and image builds on push / PR.
+Frontend quality checks (`web/`, `apps/werewolf-web`, `apps/killer3-web`, `apps/game-portal`, `apps/ops-web`):
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npm run build
+```
+
+CI (`.github/workflows/ci.yml`) runs on push / PR:
+
+- **test**: `gofmt` checks, `go vet`, `go test ./... -race -count=1` against a PostgreSQL 18 service, Agent offline eval, `go build`
+- **web / werewolf-web / killer3-web / game-portal**: each frontend's `npm ci`, typecheck, unit tests, and build
+- **docker**: `docker compose config` validation and all image builds
 
 ---
 
@@ -421,14 +454,21 @@ CI (`.github/workflows/ci.yml`) runs `gofmt` checks, `go vet`, `go test ./... -r
 
 ## Related Documentation
 
-- [English Frontend Manual](docs/manual/en/frontends.md) · [中文前端使用说明书](docs/manual/zh/frontends.md)
-- [Benchmark & capacity notes](docs/benchmark.md)
-- [SLO](docs/slo.md)
-- [Operations Runbook](docs/runbook.md)
-- [Owner failover demo](docs/demo/owner-failover.gif) · [Agent approval demo](docs/demo/agent-approval.gif)
-- [Kubernetes deployment](deploy/k8s/README.md)
-- [中文 README](README.md)
+| Document | Description |
+|---|---|
+| [English Frontend Manual](docs/manual/en/frontends.md) · [中文前端使用说明书](docs/manual/zh/frontends.md) | Page elements, button flows, permissions, troubleshooting |
+| [Benchmark & capacity notes](docs/benchmark.md) | Performance baseline and capacity notes |
+| [SLO](docs/slo.md) | Service objectives and error budgets |
+| [Operations Runbook](docs/runbook.md) | Deployment, troubleshooting, and incident procedures |
+| [Kubernetes deployment](deploy/k8s/README.md) | base / staging / production overlays |
+| [中文 README](README.md) | Chinese version |
+
+Demo GIFs: [Owner failover demo](docs/demo/owner-failover.gif) · [Agent approval demo](docs/demo/agent-approval.gif)
 
 ---
 
-[中文](README.md) | **English**
+<div align="center">
+
+[中文](README.md) · **English**
+
+</div>
